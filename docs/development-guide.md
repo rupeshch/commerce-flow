@@ -1,4 +1,4 @@
-# CommerceFlow — Local Development Strategy
+# CommerceFlow — Development Guide
 
 **Issue:** CF-001 | **Version:** 1.0 | **Status:** Proposed for review
 

@@ -29,7 +29,7 @@ Clean Architecture dependency rules: Domain independent; Application references 
 | MUI (Admin Portal only) | Operational forms, tables, dialogs and dashboards; MUI X Data Grid Community where suitable | Frontend foundation |
 | Custom CSS (Customer Storefront) | Distinctive branded experience using CSS Modules, CSS Variables, Grid and Flexbox; greater styling and accessibility effort | Frontend foundation |
 | Radix UI, Lucide React | Optional accessible headless primitives and icons for storefront; adopt only when needed | Feature development |
-| React Router | Client navigation | Framework router if architecture changes | Frontend foundation |
+| React Router | Client navigation; framework router if architecture changes | Frontend foundation |
 | TanStack Query | Server state and caching | Avoid duplicating API data in Redux | Feature development |
 | Redux Toolkit | Shared client state only when needed | Local state/context for simple needs | Feature development |
 | Axios | HTTP client and interceptors | Native fetch is a viable simpler option | Feature development |
@@ -61,7 +61,7 @@ frontend/
   pnpm-workspace.yaml
 ```
 
-This is a target layout; create packages only when needed. Record the UI separation in the planned ADR-007.
+This is a target layout; create packages only when needed. See ADR-007 in [architecture decisions](architecture-decisions.md).
 
 ## Data and communication
 
