@@ -1,6 +1,6 @@
 # CommerceFlow — Technology Stack
 
-Issue: CF-001 | Version: 1.1 | Status: Proposed baseline pending review
+Issue: CF-001 | Version: 1.2 | Status: Proposed baseline pending review
 
 ## Context
 Single retailer, physical products, multiple warehouses, INR, online payments and COD. The target architecture supports independent service ownership and distributed-system learning. Local development must fit an 8 GB Windows laptop. Adopt technologies incrementally rather than deploying the entire target stack.
@@ -14,6 +14,7 @@ Single retailer, physical products, multiple warehouses, INR, online payments an
 | OpenAPI, Swagger UI, Asp.Versioning | Discoverable versioned contracts; development-only interactive UI | Handwritten contracts require synchronization | Sprint 0 |
 | FluentValidation | Explicit application input rules | Built-in validation for simple cases; domain invariants remain in domain | Feature development |
 | MediatR, Mapster | Optional dispatch and mapping | Direct handlers and manual mapping reduce indirection; review licenses and compatibility | When justified |
+| ASP.NET Core BFF, IHttpClientFactory, typed clients, Task.WhenAll | Client-specific response composition; parallel independent reads | Single mandatory shared BFF; route groups and permission policies; no bypass; added network hop and failure handling | Before first frontend business integration |
 | YARP | Programmable reverse proxy | Managed APIM at cloud edge; avoid redundant policies | Integration |
 | Microsoft.Extensions.Http.Resilience / Polly | Bounded timeouts, retry and circuit breaking | Custom policies increase maintenance; never blindly retry charges | Integration |
 | BackgroundService | Outbox publishing and recovery workers | Dedicated worker deployment when scale warrants | Messaging |
@@ -46,22 +47,7 @@ Clean Architecture dependency rules: Domain independent; Application references 
 - Test keyboard navigation, focus management, contrast, responsive layouts and screen-reader behavior. Evaluate MUI X licensing before using advanced grid features. Tailwind is not required initially.
 - Vite SPA remains the initial baseline; evaluate storefront SEO and rendering requirements before public production deployment.
 
-```text
-frontend/
-  apps/
-    customer-portal/  # custom CSS and storefront components
-    admin-portal/     # MUI theme and operational components
-  packages/
-    api-client/
-    shared-types/
-    shared-utils/
-    validation/
-    design-tokens/
-  package.json
-  pnpm-workspace.yaml
-```
-
-This is a target layout; create packages only when needed. See ADR-007 in [architecture decisions](architecture-decisions.md).
+See [development guide](development-guide.md#repository-and-code-organization) for the canonical frontend layout. See ADR-007 in [architecture decisions](architecture-decisions.md).
 
 ## Data and communication
 
@@ -106,6 +92,7 @@ Cloud resources are not assumed free. Estimate costs, set budgets and verify ser
 | xUnit, built-in assertions or Shouldly, Moq where useful | Unit tests and test doubles; check package licenses | Sprint 0 |
 | WebApplicationFactory, Testcontainers | API and real PostgreSQL integration tests; avoid EF InMemory for relational correctness | Sprint 0 baseline |
 | Architecture tests | Enforce dependency direction | Sprint 0 |
+| pytest | Python unit and integration tests | AI phase |
 | Vitest, React Testing Library | Frontend unit/component tests | Frontend phase |
 | Playwright | End-to-end browser workflows | Integration |
 | k6, OWASP ZAP | Load and security testing in authorized environments | Later |

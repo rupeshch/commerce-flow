@@ -113,3 +113,27 @@ CF-001 | Review each record before changing its status to Accepted. Preserve sup
 **Revisit Conditions:** Revisit if accessibility, SEO, maintenance or measured performance requires a different approach.
 
 **Implementation:** See [technology stack](technology-stack.md).
+
+## ADR-008: Mandatory shared API composition layer
+
+**Status:** Proposed for final review (supersedes selective routing and separate BFFs).
+
+**Decision:** One private `CommerceFlow.BFF` behind YARP for every frontend business API request. Separate Customer/Admin/Common routes, feature modules and permission policies. Forward simple requests; aggregate selected reads. No trusted client-type header, gateway bypass, business database or Saga ownership. Order owns checkout orchestration.
+
+**Rationale and alternatives:** Gateway-only or selective BFF routing reduces hops and cost, but weakens the uniform client contract boundary. Separate BFFs improve independent scaling, deployment and isolation, but add operational overhead for two developers. One shared service balances learning and maintainability; this is a shared composition layer rather than classical one-BFF-per-client.
+
+**Consequences:** Extra latency and shared failure domain; require bounded calls, authorization, tracing, explicit partial failures and contract tests. Introduce before first UI integration, not Sprint 0. Avoid duplicating business logic or blindly mirroring internal endpoints.
+
+**Revisit:** Measure latency, resource use, release coupling and customer/admin interference. Split only for demonstrated independent scaling, security, availability or team needs; reconsider mandatory forwarding if it adds no contract value. Use reporting projections for expensive reads. See [architecture](architecture.md#gateway-bff-and-api-aggregation).
+
+## ADR-009: Feature-based code organization
+
+**Status:** Proposed for final review.
+
+**Decision:** Group backend application use cases and React business modules by feature while retaining Clean Architecture project boundaries for business services. Use lightweight Gateway/BFF and modular FastAPI layouts.
+
+**Rationale and alternatives:** Global folders by technical type are simple initially but scatter related changes. Full vertical-slice projects per feature add ceremony. Feature folders balance discoverability and consistency.
+
+**Consequences:** Requires explicit dependency direction and disciplined shared code; do not create empty folders or enforce identical internal structures across all components.
+
+**Revisit:** Validate Catalog in CF-006 and frontend foundation when implemented. See [development guide](development-guide.md#repository-and-code-organization).

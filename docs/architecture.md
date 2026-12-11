@@ -1,6 +1,6 @@
 # CommerceFlow — Architecture
 
-CF-001 | Target design, not deployed infrastructure. See [decisions](architecture-decisions.md) for rationale and [technology stack](technology-stack.md) for adoption.
+CF-001 | Revision 1.3 | Target design, not deployed infrastructure. See [decisions](architecture-decisions.md) for rationale and [technology stack](technology-stack.md) for adoption.
 
 ## System context
 
@@ -32,17 +32,18 @@ flowchart TB
  CP -->|OIDC PKCE| AUTH[Keycloak]
  AP -->|OIDC PKCE| AUTH
  AUTH --> ADB[(Identity DB)]
- GW --> CAT[Catalog API]
- GW --> CUS[Customer API]
- GW --> CART[Cart API]
- GW --> ORD[Order API and saga worker]
- GW --> INV[Inventory API and worker]
- GW --> PAY[Payment API and worker]
- GW --> PRO[Promotion API]
- GW --> SH[Shipping API and worker]
- GW --> RET[Returns API and worker]
- GW --> REP[Reporting API and projection worker]
- GW --> AI[FastAPI AI service]
+ GW --> BFF[CommerceFlow.BFF - private]
+ BFF --> CAT[Catalog API]
+ BFF --> CUS[Customer API]
+ BFF --> CART[Cart API]
+ BFF --> ORD[Order API and saga worker]
+ BFF --> INV[Inventory API and worker]
+ BFF --> PAY[Payment API and worker]
+ BFF --> PRO[Promotion API]
+ BFF --> SH[Shipping API and worker]
+ BFF --> RET[Returns API and worker]
+ BFF --> REP[Reporting API and projection worker]
+ BFF --> AI[FastAPI AI service]
  ORD <-->|Commands and events| BUS[Message broker]
  INV <--> BUS
  PAY <--> BUS
@@ -64,7 +65,7 @@ flowchart TB
  REP --> REPDB[(reporting_db)]
  CAT --> CACHE[(Redis)]
  AI --> V[(Qdrant)]
- AI -->|Authorized business API calls| GW
+ AI -->|Authorized internal business API calls| CAT
  end
  PAY --> PP[Simulated payment adapter initially]
  SH --> SP[Simulated shipping adapter initially]
@@ -76,11 +77,75 @@ All business APIs enforce authorization independently of the gateway. Internal s
 
 P0: identity, customer, catalog, cart, inventory, order, simulated payments and basic delivery eligibility. P1: promotion, shipping, notifications, returns, reporting. P2: AI and advanced integrations. Sprint 0: Catalog skeleton and PostgreSQL only.
 
+## Gateway, BFF and API aggregation
+
+YARP is the sole public business API entry point. Every frontend business API request follows UI → YARP → one private `CommerceFlow.BFF` → owning service(s). No gateway-to-business-service bypass. The shared composition service has Customer, Admin and Common route groups and feature modules; it forwards single-service requests and aggregates only when useful. No separate aggregator or business database. Keep public contracts independent of internal service contracts.
+
+Use `/api/v1/customer`, `/api/v1/admin` and `/api/v1/common` route prefixes with explicit authorization policies. Validate JWTs and permissions; enforce resource ownership downstream. Client-type headers are optional telemetry, never authorization or trusted identity. Public catalog reads may explicitly allow anonymous access; default other endpoints to authenticated access. Use authenticated internal service identities and preserve user authorization; do not blindly forward tokens with incompatible audiences. Allowlist gateway routes and enforce private ingress. OIDC redirects, local diagnostics and future external integration endpoints have separate access rules.
+
+```mermaid
+flowchart TD
+ C[Customer UI] --> G[YARP]
+ A[Admin UI] --> G
+ subgraph B[Single private CommerceFlow.BFF]
+ CR[Customer routes] --> F[Feature handlers]
+ AR[Admin routes] --> F
+ CO[Common routes] --> F
+ F --> H[Typed service clients]
+ end
+ G --> CR
+ G --> AR
+ G --> CO
+ H --> O[Order - commands and Saga]
+ H --> CA[Catalog]
+ H --> I[Inventory]
+ O --> M[Message broker]
+ M --> I
+```
+
+
+| Example read endpoint (proposed) | Dependencies | Failure policy |
+|---|---|---|
+| Customer product details | Catalog, Inventory, Promotion when enabled | Catalog required; stock or promotion may be explicitly unknown |
+| Customer order details | Order, Payment, Shipping when enabled | Order required; optional status may be unavailable |
+| Admin order details | Order, Customer, Payment, Shipping | Order required; optional sections may be unavailable |
+
+Use typed HTTP clients, parallel independent calls, bounded fan-out, cancellation, total deadlines and per-dependency timeouts. Retry only safe/idempotent operations within the deadline; use circuit breakers and concurrency limits. Required dependency failures return appropriate errors; optional failures use explicit availability metadata, never fabricated prices, zero stock or successful payment. Preserve authorization and trace context; avoid leaking personal data in caches or logs. Cache only suitable reads with scoped keys and documented freshness. Test partial failure, timeout, authorization and latency. Use Reporting projections for expensive cross-service dashboards.
+
+The BFF owns response composition, not authoritative pricing, stock, payment, order state or checkout orchestration. Checkout preview is advisory; Order revalidates and runs the Saga. Introduce YARP and the single BFF before the first frontend business integration, not in Sprint 0. Add aggregation when a real screen needs it. See ADR-008.
+
+### Aggregation example: order details
+
+```mermaid
+sequenceDiagram
+ participant UI as Customer UI
+ participant G as YARP
+ participant B as CommerceFlow.BFF
+ participant O as Order
+ participant P as Payment
+ participant S as Shipping
+ UI->>G: GET order details
+ G->>B: Route authenticated request
+ B->>O: Read authorized order
+ O-->>B: Order details
+ par Payment status
+ B->>P: Read authorized payment status
+ P-->>B: Payment status
+ and Shipping status (when enabled)
+ B->>S: Read authorized shipment status
+ S-->>B: Shipment status
+ end
+ B-->>G: Composed response with availability metadata
+ G-->>UI: Order details
+```
+
+Authorize order access before fan-out; downstream services enforce their own authorization. Optional unavailable sections are explicitly marked. Order creation, cancellation and other commands route via YARP and the BFF to their owning service; Order orchestrates checkout, not the BFF.
+
 ## Catalog components
 
 ```mermaid
 flowchart TD
- Client[Gateway or authorized client] --> API[Controllers and middleware]
+ Client[BFF or authorized internal caller] --> API[Controllers and middleware]
  subgraph Catalog[Catalog service]
  API --> APP[Application use cases and validators]
  APP --> DOMAIN[Domain entities and invariants]
@@ -93,6 +158,24 @@ flowchart TD
 ```
 
 Compile-time dependencies: API references Application and Infrastructure for composition; Application references Domain; Infrastructure references Application and Domain; Domain references neither. Runtime calls through ports are distinct from compile-time references. EF Core manages persistence and transactions; introduce repositories only when useful. Catalog owns SKUs, product details, prices and categories, not stock quantities. Cache-aside is deferred until Sprint 2; PostgreSQL remains authoritative. Sprint 0 has no product CRUD requirement.
+
+## Code organization and dependency rules
+
+Business services use four projects as described above. Application use cases are grouped by feature; Domain holds business invariants; Infrastructure implements ports; API owns transport and composition. No shared domain models across services. Gateway and BFF use lightweight projects, not mandatory four-layer solutions.
+
+React portals use feature-based modules: app/providers and routes compose pages; pages compose features; features depend on shared UI and technical utilities, never the reverse. Keep feature-specific API calls, hooks, schemas and components together. Avoid circular feature imports; expose deliberate public interfaces. Admin uses MUI; storefront uses CSS Modules and variables. Python AI modules separate API, retrieval, model adapters and authorized business clients. See [development guide](development-guide.md#repository-and-code-organization) for reference layouts and ADR-009 for rationale.
+
+```mermaid
+flowchart TD
+ A[App providers and routing] --> P[Route pages]
+ P --> F[Business features]
+ F --> U[Shared UI and utilities]
+ F --> C[API client]
+ C --> G[YARP public business API]
+ G --> B[Private shared BFF]
+
+ B --> S
+```
 
 ## Service ownership and boundaries
 
@@ -152,7 +235,7 @@ Reservation duration, warehouse selection algorithm, COD limits, dispatch/cancel
 
 | Caller | Owner | Operation |
 |---|---|---|
-| Portal via YARP | Catalog, Cart, Order, Customer | User queries and mutations |
+| Portal via YARP and BFF | Catalog, Cart, Order, Customer | User queries and mutations |
 | Cart | Catalog | Current product details and estimated prices |
 | Order | Cart, Catalog, Customer | Checkout snapshot, current prices, address |
 | Order | Promotion (when enabled) | Discount quote |
@@ -191,13 +274,20 @@ Order is the durable orchestrator. Checkout validates input, snapshots and eligi
 
 ```mermaid
 sequenceDiagram
- participant C as Client
- participant O as Order
+ participant C as Customer UI
+ participant G as YARP Gateway
+ participant F as CommerceFlow.BFF
+ participant O as Order Service
  participant B as Broker
  participant I as Inventory
  participant P as Payment
- C->>O: Checkout + idempotency key
- O-->>C: 202 + order ID
+ C->>G: Checkout + idempotency key
+ G->>F: Route checkout
+ F->>O: Forward authorized checkout and idempotency key
+ O->>O: Validate and persist pending order and outbox
+ O-->>F: 202 + order ID and status URL
+ F-->>G: 202 + public status URL
+ G-->>C: 202 + order ID
  O->>B: ReserveInventory
  B->>I: ReserveInventory
  I->>B: InventoryReserved

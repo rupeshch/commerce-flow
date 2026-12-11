@@ -1,6 +1,6 @@
 # CommerceFlow — Development Guide
 
-**Issue:** CF-001 | **Version:** 1.0 | **Status:** Proposed for review
+**Issue:** CF-001 | **Version:** 1.3 | **Status:** Proposed for review
 
 ## 1. Context and goals
 Windows 11, 8 GB RAM, Intel i7-8650U and Visual Studio 2026 constrain concurrent workloads. Optimize for reproducible, incremental development rather than running the entire target architecture. Resource budgets are estimates, not benchmarks.
@@ -39,6 +39,7 @@ All ports are host-side development defaults, subject to conflict checks. HTTPS 
 | Customer Vite | 5173 |
 | Admin Vite | 5174 |
 | YARP | 7000 |
+| Shared CommerceFlow.BFF (before UI integration) | 7201 |
 | Catalog | 7101 |
 | Customer | 7102 |
 | Cart | 7103 |
@@ -89,3 +90,155 @@ Pull intended branch, start required dependencies, verify health, run selected A
 
 ## 11. Implementation and acceptance
 CF-004 implements Compose and database bootstrap; CF-005 validates connectivity; CF-006 creates Catalog solution; CF-007 establishes migrations; CF-008 health and API documentation; CF-009 tests; CF-010 CI. Verify fresh checkout startup, database isolation, persistence across restart, secret exclusion, health checks and targeted tests on the actual laptop. Record memory usage and revise limits if needed. No performance or compatibility tests have been performed by this document. Port choices, WSL limits, image versions and broker selection remain subject to implementation verification.
+
+## Repository and code organization
+
+Reference conventions, not a mandate to create empty folders. CF-002 establishes the repository; CF-006 validates the first service layout. Use PascalCase for .NET projects/types, camelCase for local variables, kebab-case for frontend app directories, PascalCase for React components and snake_case for Python modules and PostgreSQL identifiers. Follow existing conventions when extending code.
+
+### Monorepo
+
+```text
+commerce-flow/
+  .github/                 # workflows, copilot-instructions.md
+  backend/
+    gateways/CommerceFlow.ApiGateway/
+    bffs/                  # CommerceFlow.BFF (before UI integration)
+    services/              # Catalog, Customer, Cart, Inventory, Order, Payment,
+                           # Promotion, Shipping, Notification, Returns, Reporting
+    building-blocks/       # shared technical code only, when justified
+  frontend/
+    apps/customer-storefront/
+    apps/admin-portal/
+    packages/              # api-client, types, utils, validation; only on reuse
+  ai-service/
+  infrastructure/         # docker, azure, terraform, kubernetes, helm (as needed)
+  tests/                   # cross-system e2e, contract, performance, security
+  scripts/
+  docs/                    # five core documentation files
+  AGENTS.md
+  README.md
+  .editorconfig
+  .gitignore
+  LICENSE                  # license selection pending
+```
+
+### Business microservice (Catalog reference)
+
+```text
+backend/services/Catalog/
+  CommerceFlow.Catalog.sln (or .slnx; choose in CF-006)
+  src/
+    CommerceFlow.Catalog.API/             # Controllers, Middleware, Contracts, Extensions
+    CommerceFlow.Catalog.Application/     # Features, Abstractions, Behaviors, Common
+    CommerceFlow.Catalog.Domain/          # Entities, ValueObjects, Events, Exceptions
+    CommerceFlow.Catalog.Infrastructure/  # Persistence, Messaging, Caching, ExternalServices
+  tests/
+    CommerceFlow.Catalog.UnitTests/
+    CommerceFlow.Catalog.IntegrationTests/
+    CommerceFlow.Catalog.ArchitectureTests/
+```
+
+Application example: `Features/Products/CreateProduct/` contains the command (or request), handler and validator when needed. Group queries similarly. Infrastructure `Persistence/` contains DbContext, Configurations, Migrations and repositories only when justified. Domain must not reference other layers; API composes Application and Infrastructure. Do not force MediatR, generic repositories, domain events or empty folders. Keep service-specific tests with the service.
+
+### Gateway and BFF
+
+```text
+CommerceFlow.ApiGateway/   # Configuration, Middleware, Transforms, Extensions, Program.cs
+CommerceFlow.BFF/
+    Features/Customer/    # Catalog, Cart, Orders as needed
+    Features/Admin/       # Catalog, Inventory, Orders as needed
+    Features/Common/
+    Clients/              # Typed clients by owning service
+    Authorization/
+    Resilience/
+    Program.cs
+```
+
+Use feature folders such as `Features/Customer/Catalog/ProductDetails/` and typed downstream clients under `Clients/`. Keep BFF tests adjacent to the project. No business persistence or mandatory four-layer split. For frontend integration run YARP and the shared BFF with selected dependencies or controlled fakes. Test route policies, no bypass, contract mapping and partial failures.
+
+### Frontend workspace
+
+```text
+frontend/
+  apps/{customer-storefront,admin-portal}/
+    public/
+    src/
+      app/                 # providers, router, store (when needed)
+      pages/               # route-level composition
+      layouts/
+      features/            # business modules
+      components/          # reusable UI and common components
+      assets/
+      hooks/               # shared hooks only
+      services/            # shared HTTP configuration
+      config/
+      utils/
+      styles/              # storefront only: variables, global, reset CSS
+      theme/               # admin only: palette, typography, MUI overrides
+      main.tsx
+    tests/                 # app-wide tests; feature tests may be colocated
+    .env.example
+    package.json
+    vite.config.ts
+    tsconfig.json
+  packages/                # technical reuse, no mandatory shared UI package
+  package.json
+  pnpm-workspace.yaml
+  pnpm-lock.yaml
+  tsconfig.base.json        # when shared config is needed
+```
+
+Example feature `features/products/`: `api/`, `components/`, `hooks/`, `schemas/`, `types/`, colocated tests and optional `index.ts` public exports. Storefront features include catalog, cart, checkout, orders and account; admin features include products, inventory, warehouses, orders, payments, customers, returns and reports. Add modules only when their tickets begin. Pages compose features; shared code must not import features. TanStack Query owns server state; Redux Toolkit only for shared client state. Keep MUI out of storefront by default.
+
+### AI, infrastructure and cross-system tests (deferred)
+
+```text
+ai-service/
+  app/                     # main.py, api/v1, core, schemas, features,
+                           # clients, llm, rag, embeddings, prompts, guardrails
+  tests/
+  pyproject.toml
+  .env.example
+  Dockerfile
+infrastructure/
+  docker/                  # compose.yaml, .env.example, postgres/init
+  azure/                   # cloud-specific configuration when needed
+  terraform/               # modules, environments
+  kubernetes/              # manifests only when required
+  helm/                    # charts; avoid duplicate deployment definitions
+tests/                    # repository-level: end-to-end, contract, performance, security
+```
+
+AI uses authorized APIs, not business databases. Python tests use pytest; .NET uses xUnit and real PostgreSQL integration tests; React uses Vitest/RTL; cross-system tests use Playwright, k6 and ZAP when applicable. Keep deployment definitions in one authoritative mechanism per environment. Do not scaffold future infrastructure just to match this tree.
+
+### AI-assisted implementation
+
+Root [AGENTS.md](../AGENTS.md) directs agents to relevant documentation and existing code. Copilot has a short repository-specific entry point. Verify instruction discovery in each installed tool in CF-003; T3 Code depends on its underlying agent and configuration. Instructions do not replace CI, architecture tests or human review.
+
+## Local request and dependency topology (target)
+
+```mermaid
+flowchart TD
+ subgraph W[Windows host - native development]
+ UI[React Vite]
+ G[YARP - when introduced]
+ B[Shared BFF - before UI integration]
+ S[Selected .NET service]
+ UI --> G
+ G --> B
+ B --> S
+ end
+ subgraph D[Docker / WSL2 - selected profiles]
+ PG[(PostgreSQL)]
+ R[(Redis - optional)]
+ K[Keycloak - optional]
+ M[Broker - optional]
+ end
+ S --> PG
+ S -.-> R
+ S -.-> M
+ UI -.->|OIDC| K
+ G -.->|Token validation metadata| K
+```
+
+Sprint 0 runs Catalog and PostgreSQL only; direct localhost API testing is a developer-only exception. Once UI integration starts, use YARP then the shared BFF for every business API request (including Vite proxy configuration if needed). Do not expose internal service ports publicly in deployed environments. Optional dependencies run only when required.
