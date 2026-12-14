@@ -93,6 +93,41 @@ CF-004 implements Compose and database bootstrap; CF-005 validates connectivity;
 
 ## Repository and code organization
 
+### SDK and repository configuration (CF-003)
+
+Install the .NET 10 **SDK**, not just its runtime. From the repository root, `dotnet --version` must resolve to a stable 10.0 SDK. Root `global.json` starts at 10.0.100 and uses `latestFeature` to select the newest installed stable 10.0 feature band/patch, while excluding .NET 11 and previews. This allows supported Visual Studio SDK updates; it does not pin every developer to an identical patch. Update the minimum deliberately when a newer SDK capability becomes required.
+
+```powershell
+winget install --id Microsoft.DotNet.SDK.10 --exact --source winget
+dotnet --list-sdks
+dotnet --version
+```
+
+Root `.editorconfig` defines UTF-8, final newlines, spaces, LF and indentation: four spaces for C#/Python, two for frontend/configuration files and Markdown. Preserve Markdown trailing spaces for intentional line breaks. `.gitattributes` normalizes text in Git and uses LF on checkout, with CRLF for `.bat`, `.cmd` and classic `.sln` files. These attributes override `core.autocrlf`; no global Git configuration change is required. Avoid a repository-wide renormalization mixed into unrelated work.
+
+`backend/Directory.Build.props` enables nullable reference types, implicit usings, built-in .NET analyzers at analysis level 10.0 and build-time code-style analysis for backend projects. Use the default analyzer set; do not enable all rules or global warnings-as-errors yet. Each project declares its own target framework (`net10.0` initially). `backend/Directory.Packages.props` enables Central Package Management: add actual package versions there when a ticket introduces a dependency, and omit `Version` on project `PackageReference` entries. Do not add speculative dependencies or override inherited defaults without a reason.
+
+Once CF-006 creates the Catalog solution, run these from the repository root (adjust the solution extension if needed):
+
+```powershell
+dotnet restore backend/services/Catalog/CommerceFlow.Catalog.slnx
+dotnet build backend/services/Catalog/CommerceFlow.Catalog.slnx --no-restore
+dotnet format backend/services/Catalog/CommerceFlow.Catalog.slnx --verify-no-changes --no-restore
+dotnet test backend/services/Catalog/CommerceFlow.Catalog.slnx --no-build
+```
+
+There is no application solution to build or test before CF-006. Naming suggestions are editor guidance; formatting checks, analyzer defaults and code review enforce different parts of the conventions. ESLint/Prettier and Python tooling belong to their workspace tickets.
+
+### Coding conventions
+
+- Name .NET projects `CommerceFlow.<Service>.<Layer>` and match namespaces to the project and folder structure, such as `CommerceFlow.Catalog.Application.Features.Products.CreateProduct`. Use PascalCase for .NET folders, types, methods and properties; prefix interfaces with `I`. Prefer file-scoped namespaces and braces.
+- Use camelCase for parameters/local variables, `_camelCase` for private fields and PascalCase for constants. Name asynchronous operations returning Task/ValueTask with the `Async` suffix, except framework-defined overrides or interface contracts. Avoid `async void` outside required event handlers.
+- Accept a `CancellationToken` as the last parameter on cancellable operations and propagate it through HTTP, database and asynchronous calls. Keep remote calls bounded; retry only when the operation is safe or explicitly idempotent.
+- Use structured logging with constant message templates and named properties, for example `logger.LogInformation("Product {ProductId} created", productId)`. Never log credentials, tokens, payment data or personal information. Use User Secrets/environment variables as described in section 6.
+- Keep frontend application/feature folders kebab-case, React components PascalCase and variables/functions camelCase. Use snake_case for Python modules and PostgreSQL identifiers. Keep use-case code together in feature folders, following the layouts below.
+
+`.gitignore` excludes local IDE settings, build outputs, environment files and common frontend/Python caches. Track dependency lock files and only safe `.env.example`/`.env.<name>.example` templates. `appsettings.Local.json` and `appsettings.<name>.Local.json` are ignored conventions, not automatically loaded ASP.NET Core configuration sources; use User Secrets instead unless explicit loading is required. Ignore rules do not protect files already tracked and are not a secret scanner. Review staged changes before committing; real credentials must never enter source control.
+
 Reference conventions, not a mandate to create empty folders. CF-002 establishes the repository; CF-006 validates the first service layout. Use PascalCase for .NET projects/types, camelCase for local variables, kebab-case for frontend app directories, PascalCase for React components and snake_case for Python modules and PostgreSQL identifiers. Follow existing conventions when extending code.
 
 ### Monorepo
@@ -214,6 +249,8 @@ AI uses authorized APIs, not business databases. Python tests use pytest; .NET u
 ### AI-assisted implementation
 
 Root [AGENTS.md](../AGENTS.md) directs agents to relevant documentation and existing code. Copilot has a short repository-specific entry point. Verify instruction discovery in each installed tool in CF-003; T3 Code depends on its underlying agent and configuration. Instructions do not replace CI, architecture tests or human review.
+
+To verify discovery, start a fresh session in this repository in each tool and ask it to identify its loaded repository instructions, the mandatory frontend API path, and the commit/merge restrictions before editing. Expect `AGENTS.md`, UI → YARP → CommerceFlow.BFF → owning service, and explicit authorization for commits/pushes/merges. For Copilot, also verify `.github/copilot-instructions.md` appears in its instruction references and that it opens `AGENTS.md`. Check the tool's instruction/context display where available; a correct answer alone does not prove automatic loading. Record actual results per tool; do not infer discovery in one client from another client's behavior.
 
 ## Local request and dependency topology (target)
 
