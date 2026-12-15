@@ -93,12 +93,63 @@ All ports are host-side development defaults, subject to conflict checks. HTTPS 
 Use launchSettings.json for nonsecret .NET development endpoints and Vite strictPort for frontend ports. Document any additional HTTP/HTTPS bindings. Do not expose local databases to the LAN.
 
 ## 6. Configuration and secrets
-Commit safe defaults in appsettings.json and appsettings.Development.json; use .NET User Secrets or environment variables for credentials. Example (run in API project directory after creation):
+Commit safe defaults in appsettings.json and appsettings.Development.json; use .NET User Secrets or environment variables for credentials. Catalog's runtime and migration setup is documented below, using hidden prompts to keep credentials out of shell history and command arguments.
+User Secrets are not encrypted and are development-only. Avoid actual secrets in shell history, logs, screenshots or Git. Compose .env is plaintext local configuration, not a vault. VITE_ variables are public browser configuration; never place secrets there. Use Key Vault in cloud. Explicit CORS origins; never disable TLS validation or authentication globally.
+
+### Catalog EF Core migrations (CF-007)
+
+The Catalog context and mappings live in `backend/services/CatalogService/CatalogService.Infrastructure/Persistence`; Domain has no EF dependencies. `InitialCreate` is an intentionally empty baseline: EF creates `public."__EFMigrationsHistory"` and records the migration, with no business tables or product entities. The framework-managed history table retains EF's standard identifier names. Product schemas will be added by their feature tickets. Do not replace migrations with `EnsureCreated`.
+
+EF Core and the local `dotnet-ef` tool use 10.0.16; the compatible PostgreSQL provider uses 10.0.4. Explicit Core/Relational references keep runtime dependencies aligned with Design tooling. Restore the repository tool manifest and build from the repository root:
+
 ```powershell
 dotnet user-secrets init
 dotnet user-secrets set 'ConnectionStrings:CatalogDb' 'Host=127.0.0.1;Port=5433;Database=catalog_db;Username=catalog_app;Password=<local-password>'
 ```
-User Secrets are not encrypted and are development-only. Avoid actual secrets in shell history, logs, screenshots or Git. Compose .env is plaintext local configuration, not a vault. VITE_ variables are public browser configuration; never place secrets there. Use Key Vault in cloud. Explicit CORS origins; never disable TLS validation or authentication globally.
+
+First provision the local database and separate roles using CF-004. CF-004's Compose/bootstrap files must be available when following its startup instructions; CF-007 does not duplicate them. Use the configured host port (CF-004 defaults to 5433), database, and passwords from your ignored local `.env`. Changes to `.env` do not update an initialized volume. The migration role owns `catalog_db` and can create objects in `public`; the runtime role only has schema usage and application table access. Never use the bootstrap admin for EF commands.
+
+**Runtime:** the API uses `ConnectionStrings:CatalogDb`, provided by Development User Secrets or `ConnectionStrings__CatalogDb`. Its committed value is empty, so missing or malformed configuration fails with a sanitized message. Enter a complete runtime connection string at the hidden prompt, for example `Host=127.0.0.1;Port=5433;Database=catalog_db;Username=catalog_app;Password=<local-password>`:
+
+```powershell
+$api = 'backend/services/CatalogService/CatalogService.API'
+$secureConnection = Read-Host 'Catalog runtime connection string' -AsSecureString
+try {
+    $connection = [System.Net.NetworkCredential]::new('', $secureConnection).Password
+    @{ 'ConnectionStrings:CatalogDb' = $connection } | ConvertTo-Json -Compress |
+        dotnet user-secrets set --project $api
+} finally {
+    $connection = $null
+    $secureConnection.Dispose()
+}
+```
+
+User Secrets load only in Development. Other environments must inject `ConnectionStrings__CatalogDb` through their secret mechanism. Environment variables override User Secrets. Compose `.env` is not automatically loaded into .NET. Use TLS appropriate to the deployment. Connections time out after 5 seconds and commands after 30 seconds; sensitive data logging, parameter logging and server error details are disabled.
+
+**Local migrations.** With CF-004 PostgreSQL running and the repository's .NET tools restored (`dotnet tool restore`), run `.\scripts\Update-LocalDatabase.ps1 -Service Catalog` from the repository root to apply pending Catalog migrations. The same script supports services following the Catalog layout. Pass the service name without the `Service` suffix. For a service named `Order`, it selects `OrderService.Infrastructure`, resolves `ORDER_DB` (default `order_db`), `ORDER_MIGRATION_USER` and `ORDER_MIGRATION_PASSWORD` from the local Compose environment, and supplies `ConnectionStrings__OrderMigrations` to EF. Each service needs its own provisioned database and migration role on the local PostgreSQL instance.
+
+**Manual migration commands.** The design-time factory reads `ConnectionStrings__CatalogMigrations`. For SQL review and individual EF commands, enter a full connection string using `catalog_migrator` and its password at the hidden prompt:
+
+```powershell
+$secureConnection = Read-Host 'Catalog migration connection string' -AsSecureString
+try {
+    $env:ConnectionStrings__CatalogMigrations = [System.Net.NetworkCredential]::new('', $secureConnection).Password
+    # Output goes into ignored build artifacts. Inspect before applying.
+    New-Item -ItemType Directory -Force .artifacts | Out-Null
+    dotnet ef migrations script --idempotent --project $infrastructure --startup-project $infrastructure --configuration Release --output .artifacts/catalog-migrations.sql
+    Get-Content .artifacts/catalog-migrations.sql
+    dotnet ef database update --project $infrastructure --startup-project $infrastructure --configuration Release
+    dotnet ef migrations list --project $infrastructure --startup-project $infrastructure --configuration Release
+    dotnet ef migrations has-pending-model-changes --project $infrastructure --startup-project $infrastructure --configuration Release
+} finally {
+    Remove-Item Env:ConnectionStrings__CatalogMigrations -ErrorAction SilentlyContinue
+    $secureConnection.Dispose()
+}
+```
+
+The baseline script creates only the history table and inserts its migration record. Repeating `database update` reports the database is up to date. Future model changes use `dotnet ef migrations add <DescriptiveName> --project $infrastructure --startup-project $infrastructure --output-dir Persistence/Migrations --configuration Release` with the same migration configuration. Review generated changes and SQL, and include the migration, designer and model snapshot in the feature change. The initial baseline's `Up`/`Down` contain no business operations; rolling back to `0` does not remove the history table. Do not roll back applied migrations, drop schemas or delete volumes as routine troubleshooting. Production migrations belong in a controlled deployment job with separate credentials; the API never runs them on startup.
+
+**Verification:** `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` runs configuration/provider tests. The PostgreSQL integration test is explicitly skipped unless both `CATALOG_TEST_MIGRATION_CONNECTION` and `CATALOG_TEST_RUNTIME_CONNECTION` are set to full connection strings for a provisioned local Catalog database. Set them through hidden prompts or your test secret mechanism; never pass passwords as CLI arguments. The test applies pending migrations (twice to check reapplication), verifies migration history ownership, reads through the runtime role and checks it lacks schema/database CREATE permission. It does not drop the database or schema. Do not target production. Clear those environment variables after the test. Inspect the test summary to distinguish skipped integration checks from successful execution.
 
 ## 7. Development scenarios
 | Scenario | Active workload |
