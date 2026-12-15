@@ -19,17 +19,49 @@ swap=2GB
 Stop containers and save WSL work before `wsl --shutdown`; restart Docker Desktop. The memory setting is a cap, not a reservation. Measure Windows Task Manager, `docker stats --no-stream`, and build/test duration; reduce concurrent workloads before changing limits. Swap is not a substitute for RAM. Do not run Kubernetes, local LLMs or full telemetry stacks initially.
 
 ## 4. Compose topology
-Use `infrastructure/docker/compose.yaml` and `.env.example`; ignore real `.env` files. PostgreSQL is the only default service. Add optional profiles progressively: cache (Redis), identity (Keycloak), messaging (broker), ai (Qdrant), observability (telemetry). Pin supported image versions when implementing; avoid latest tags. Use health checks, named volumes and loopback-bound host ports. One PostgreSQL instance hosts independent logical databases and credentials; provision only catalog_db in Sprint 0. Bootstrap scripts execute only on fresh PostgreSQL data directories; subsequent provisioning must be explicit and repeatable. Separate runtime and migration roles; deny cross-database access. Never use production data locally.
+`infrastructure/docker/compose.yaml` starts only PostgreSQL, using the pinned `postgres:18.7-alpine3.25` image. This is a supported PostgreSQL 18 minor release with a smaller image than the Debian variant; review supported patch releases when updating it. The container is capped at one CPU and 512 MB RAM, with 64 MB shared buffers and 30 connections. These are starting limits for local development, not measured production sizing. Containers do not automatically restart when Docker starts; start the database explicitly when needed.
 
-From repository root, after CF-004 implements the file:
+Start Docker Desktop in Linux-container mode. From repository root, generate separate random local passwords into the ignored `infrastructure/docker/.env`, validate configuration without printing credentials, and start PostgreSQL:
 ```powershell
-docker compose -f infrastructure/docker/compose.yaml up -d
+powershell -NoProfile -File scripts/Initialize-LocalDatabase.ps1
+docker compose -f infrastructure/docker/compose.yaml config --quiet
+docker compose -f infrastructure/docker/compose.yaml up -d --wait --wait-timeout 120
 docker compose -f infrastructure/docker/compose.yaml ps
-docker compose -f infrastructure/docker/compose.yaml logs postgres
 docker stats --no-stream
-docker compose -f infrastructure/docker/compose.yaml stop
 ```
-Optional profiles use `--profile cache` etc. Stop unused profile containers explicitly; changing profiles does not automatically stop them. `down` removes containers/networks but normally retains named volumes; `down -v` destroys declared named volumes and is not routine cleanup.
+
+The initialization script refuses to overwrite an existing `.env`. Alternatively, copy `.env.example` to `.env` and fill in three different strong passwords; empty passwords fail Compose validation. The database defaults to `catalog_db`; role names and passwords come from the environment. Never commit `.env` or share rendered `docker compose config`/`docker inspect` output, which can contain passwords. Compose reads `.env` from the Compose file's directory even when invoked from repository root.
+
+PostgreSQL is exposed only at `127.0.0.1:5433`. Port 5433 avoids this machine's existing native PostgreSQL on 5432; it does not stop or modify that installation. Change `POSTGRES_PORT` in `.env` if needed and use the same port in application configuration. The container still listens on port 5432 internally.
+
+On a fresh named volume, `postgres/init-catalog.sh` provisions only `catalog_db` and three roles:
+
+| Role (default name) | Purpose and permissions |
+|---|---|
+| `commerceflow_admin` | Bootstrap/admin superuser; never use as an application credential |
+| `catalog_migrator` | Database owner; creates schema objects and applies migrations |
+| `catalog_app` | Connects to Catalog; uses `public` and accesses tables/sequences created there by the migrator; cannot create schema objects, roles or databases |
+
+Public access to Catalog and connections to `postgres`/`template1` are revoked. Future service provisioning must likewise revoke public connection rights and grant only its owning roles. Default privileges apply to objects created by `catalog_migrator` in `public`; create migrations under that identity. The health check authenticates over TCP as `catalog_app` and executes `SELECT 1`; readiness therefore includes successful role/database initialization.
+
+To verify access through the host port, use an installed PostgreSQL client (`psql` may need its `bin` directory added to PATH). Enter the application password from the local `.env` at its prompt, not on the command line:
+
+```powershell
+psql -h 127.0.0.1 -p 5433 -U catalog_app -d catalog_db -W -c "SELECT current_database(), current_user;"
+```
+
+Application-level connectivity is CF-005; EF Core and migrations are CF-007. Stop and restart just this database with:
+
+```powershell
+docker compose -f infrastructure/docker/compose.yaml stop
+docker compose -f infrastructure/docker/compose.yaml up -d --wait --wait-timeout 120
+```
+
+The `commerceflow_postgres_data` named volume is mounted at `/var/lib/postgresql`, the official image's PostgreSQL 18+ persistence location. It survives container stops, restarts and removal with ordinary `down`. Never use `down -v` for routine troubleshooting: it destroys the database. Changing passwords, role/database names or bootstrap scripts in `.env` does not update an initialized volume. Apply deliberate role/database changes through an authorized admin connection and keep the local configuration in sync. A failed first initialization may leave a partially initialized volume; inspect the error and repair deliberately rather than deleting data. Major PostgreSQL upgrades require a planned migration, not just changing the image tag.
+
+Add optional profiles only when their tickets need them: cache (Redis), identity (Keycloak), messaging, ai and observability. No other services or profiles are provisioned by CF-004. Stop unused profile containers explicitly when they are introduced.
+
+If Docker Desktop cannot start and its backend log reports `A system reboot is required to roll back changes made` while querying `Win32OptionalFeature`, save your work and restart Windows before retrying. Compose configuration can be validated without the engine, but container health, host connectivity, persistence and resource measurements require a running engine; do not report them as verified from configuration alone.
 
 ## 5. Proposed port registry
 All ports are host-side development defaults, subject to conflict checks. HTTPS endpoints require trusted development certificates; container-to-container traffic uses service DNS and container ports, not localhost.
@@ -52,7 +84,7 @@ All ports are host-side development defaults, subject to conflict checks. HTTPS 
 | Returns | 7110 |
 | Reporting API | 7111 |
 | AI API | 8000 |
-| PostgreSQL | 5432 |
+| PostgreSQL (Docker host / container) | 5433 / 5432 |
 | Redis | 6379 |
 | Keycloak | 8080 |
 | RabbitMQ (conditional) | 5672 / 15672 |
@@ -64,7 +96,7 @@ Use launchSettings.json for nonsecret .NET development endpoints and Vite strict
 Commit safe defaults in appsettings.json and appsettings.Development.json; use .NET User Secrets or environment variables for credentials. Example (run in API project directory after creation):
 ```powershell
 dotnet user-secrets init
-dotnet user-secrets set 'ConnectionStrings:CatalogDb' 'Host=localhost;Port=5432;Database=catalog_db;Username=catalog_app;Password=<local-password>'
+dotnet user-secrets set 'ConnectionStrings:CatalogDb' 'Host=127.0.0.1;Port=5433;Database=catalog_db;Username=catalog_app;Password=<local-password>'
 ```
 User Secrets are not encrypted and are development-only. Avoid actual secrets in shell history, logs, screenshots or Git. Compose .env is plaintext local configuration, not a vault. VITE_ variables are public browser configuration; never place secrets there. Use Key Vault in cloud. Explicit CORS origins; never disable TLS validation or authentication globally.
 
