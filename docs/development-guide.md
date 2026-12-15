@@ -151,6 +151,39 @@ The baseline script creates only the history table and inserts its migration rec
 
 **Verification:** `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` runs configuration/provider tests. The PostgreSQL integration test is explicitly skipped unless both `CATALOG_TEST_MIGRATION_CONNECTION` and `CATALOG_TEST_RUNTIME_CONNECTION` are set to full connection strings for a provisioned local Catalog database. Set them through hidden prompts or your test secret mechanism; never pass passwords as CLI arguments. The test applies pending migrations (twice to check reapplication), verifies migration history ownership, reads through the runtime role and checks it lacks schema/database CREATE permission. It does not drop the database or schema. Do not target production. Clear those environment variables after the test. Inspect the test summary to distinguish skipped integration checks from successful execution.
 
+### Catalog API documentation and health checks (CF-008)
+
+Configure the API's runtime `ConnectionStrings:CatalogDb` as described above, then start the Catalog API. The health, status and documentation routes do not require a running database. The configured runtime role is `catalog_app`; migration credentials are not needed to run the API. From the repository root:
+
+```powershell
+dotnet run --project backend/services/CatalogService/CatalogService.API --launch-profile http
+```
+
+The current HTTP launch profile binds `http://localhost:5021`. The HTTPS profile uses `https://localhost:7095` and `http://localhost:5021`; its HTTP requests redirect to HTTPS. Trust the local development certificate when using HTTPS. These are the scaffold's actual development ports; the port registry above remains a proposed integration layout.
+
+| Endpoint | Purpose | Expected response |
+|---|---|---|
+| `/swagger/index.html` | Interactive Swagger UI, Development only | 200 HTML; loads the v1 OpenAPI document |
+| `/openapi/v1.json` | Built-in OpenAPI document, Development only | 200 JSON with the `/api/v1/status` operation |
+| `/api/v1/status` | Service identity and v1 routing diagnostic; no database query | 200 JSON with `service: Catalog` and `apiVersion: 1.0` |
+| `/health/live` | Process liveness, independent of PostgreSQL | 200 `Healthy` |
+
+Both documentation routes and Swagger assets are disabled outside Development. API versioning uses an explicit URL segment (`v1`), reports supported versions in the `api-supported-versions` header and does not silently fall back to v1 for missing or unsupported versions. The health endpoint checks service liveness only: it is operational, unversioned, excluded from OpenAPI and returns `Healthy` without querying PostgreSQL. It continues to return 200 when PostgreSQL is unavailable and does not indicate database readiness or migration status. No `/health/ready` endpoint is exposed. Health responses are not cached. The API still requires valid runtime connection configuration at startup, as established in CF-007, but the health request does not open a database connection.
+
+The API retains `Microsoft.AspNetCore.OpenApi` for document generation. `Swashbuckle.AspNetCore.SwaggerUI` supplies only the UI assets; Asp.Versioning.Mvc, its API explorer and Asp.Versioning.OpenApi connect URL versioning to a document per version using the library's .NET 10 integration. Service liveness uses ASP.NET Core's built-in health-check middleware and has no database probe or additional health-check package.
+
+Use the adjacent `CatalogService.API.http` file in Visual Studio or run these requests in another console:
+
+```powershell
+Invoke-RestMethod http://localhost:5021/api/v1/status
+Invoke-WebRequest http://localhost:5021/health/live
+Invoke-RestMethod http://localhost:5021/openapi/v1.json
+```
+
+Swagger is at `http://localhost:5021/swagger/index.html`; expand the v1 status operation and use Try it out. Direct local API calls here are developer diagnostics. Frontend business traffic must still go through YARP and the shared BFF when introduced.
+
+Run `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` for API documentation, versioning, environment exposure and service-liveness checks. These use `WebApplicationFactory` configured with an unavailable database address to verify that service liveness and documentation do not depend on PostgreSQL; the API tests need no database. The existing CF-007 migration test requires both `CATALOG_TEST_RUNTIME_CONNECTION` and `CATALOG_TEST_MIGRATION_CONNECTION` and explicitly skips when they are missing. Use the hidden-prompt secret setup pattern above and clear temporary environment variables afterward.
+
 ## 7. Development scenarios
 | Scenario | Active workload |
 |---|---|
