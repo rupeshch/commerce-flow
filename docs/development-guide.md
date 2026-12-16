@@ -149,7 +149,7 @@ try {
 
 The baseline script creates only the history table and inserts its migration record. Repeating `database update` reports the database is up to date. Future model changes use `dotnet ef migrations add <DescriptiveName> --project $infrastructure --startup-project $infrastructure --output-dir Persistence/Migrations --configuration Release` with the same migration configuration. Review generated changes and SQL, and include the migration, designer and model snapshot in the feature change. The initial baseline's `Up`/`Down` contain no business operations; rolling back to `0` does not remove the history table. Do not roll back applied migrations, drop schemas or delete volumes as routine troubleshooting. Production migrations belong in a controlled deployment job with separate credentials; the API never runs them on startup.
 
-**Verification:** `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` runs configuration/provider tests. The PostgreSQL integration test is explicitly skipped unless both `CATALOG_TEST_MIGRATION_CONNECTION` and `CATALOG_TEST_RUNTIME_CONNECTION` are set to full connection strings for a provisioned local Catalog database. Set them through hidden prompts or your test secret mechanism; never pass passwords as CLI arguments. The test applies pending migrations (twice to check reapplication), verifies migration history ownership, reads through the runtime role and checks it lacks schema/database CREATE permission. It does not drop the database or schema. Do not target production. Clear those environment variables after the test. Inspect the test summary to distinguish skipped integration checks from successful execution.
+**Verification:** `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` runs configuration/provider tests and PostgreSQL integration tests. CF-009 replaces externally supplied test connection strings with an isolated Testcontainers database; see [automated testing](#catalog-automated-testing-cf-009). The migration test applies pending migrations twice, verifies migration history ownership, reads through the runtime role and checks it lacks schema/database CREATE permission. It never targets the development or production database.
 
 ### Catalog API documentation and health checks (CF-008)
 
@@ -182,7 +182,34 @@ Invoke-RestMethod http://localhost:5021/openapi/v1.json
 
 Swagger is at `http://localhost:5021/swagger/index.html`; expand the v1 status operation and use Try it out. Direct local API calls here are developer diagnostics. Frontend business traffic must still go through YARP and the shared BFF when introduced.
 
-Run `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` for API documentation, versioning, environment exposure and service-liveness checks. These use `WebApplicationFactory` configured with an unavailable database address to verify that service liveness and documentation do not depend on PostgreSQL; the API tests need no database. The existing CF-007 migration test requires both `CATALOG_TEST_RUNTIME_CONNECTION` and `CATALOG_TEST_MIGRATION_CONNECTION` and explicitly skips when they are missing. Use the hidden-prompt secret setup pattern above and clear temporary environment variables afterward.
+Run `dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release` for API documentation, versioning, environment exposure and service-liveness checks, alongside database tests. The documentation and liveness checks use `WebApplicationFactory` configured with an unavailable database address to verify that these endpoints do not depend on PostgreSQL. To run just these API checks without Docker, use `dotnet test backend/services/CatalogService/CatalogService.IntegrationTests --configuration Release --filter FullyQualifiedName~ApiEndpointsTests`. The migration tests now use an automatically managed isolated database as described below.
+
+### Catalog automated testing (CF-009)
+
+The existing unit and integration projects use xUnit v2, its built-in assertion library, the Visual Studio test adapter and `Microsoft.NET.Test.Sdk`. Moq 4.20.72 (BSD-3-Clause) is configured in the unit project for test doubles when application ports need them; no artificial production interface is added just to demonstrate mocking. Testcontainers.PostgreSql 4.17.0 (MIT) is a test-only dependency for real PostgreSQL behavior. Versions are pinned in `backend/Directory.Packages.props`. EF InMemory is not used.
+
+From the repository root, with the pinned .NET SDK installed and Docker Desktop running in Linux-container mode:
+
+```powershell
+dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release
+```
+
+This restores and builds both test projects and runs all tests. The first database run needs network access to pull the pinned `postgres:18.7-alpine3.25` image and Testcontainers' resource-reaper image. No Compose startup, `.env`, User Secrets, test connection variables or manually provisioned database is needed. A missing Docker engine fails database tests rather than silently skipping them. CI can run the same command on a Docker-capable runner; CI workflow configuration belongs to CF-010.
+
+`PostgresFixture` creates one disposable PostgreSQL container for `CatalogMigrationsTests`, with a unique `catalog_tests_*` database, random host port and generated passwords. It copies the existing `infrastructure/docker/postgres/init-catalog.sh` bootstrap script into the container to provision separate migration and runtime roles. The container has a 512 MB memory limit, one CPU and the same reduced PostgreSQL settings as local Compose. Startup is bounded to three minutes, while database tests use cancellation deadlines and connection/command timeouts. The fixture disposes the container and its temporary storage; resource reaping remains enabled for interrupted runs. It never mounts the local Compose data volume or reads `CATALOG_TEST_*` connection variables.
+
+The migration check applies the real EF migrations twice and checks history ownership and runtime permissions. A second test starts the API through `WebApplicationFactory`, calls the versioned status route and queries PostgreSQL through the API's registered `CatalogDbContext` to verify runtime-role wiring. The status endpoint itself remains independent of the database. Other API tests use an unavailable database address, so they need no container.
+
+Domain has no business types in Sprint 0. `DomainAssemblyTests` is the initial Domain unit check: it guards assembly dependency direction using xUnit assertions. Business-invariant tests belong with the features that introduce those types; this baseline does not invent product behavior for a sample test. Existing persistence configuration tests cover fail-fast configuration, secret-safe errors, scoped context registration and provider settings.
+
+For fast checks without Docker, run either the unit project alone or the solution excluding database tests:
+
+```powershell
+dotnet test backend/services/CatalogService/CatalogService.UnitTests --configuration Release
+dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release --filter 'Category!=Database'
+```
+
+The filtered command deliberately excludes PostgreSQL validation. Use the unfiltered command before completing changes that affect persistence. Optional coverage collection uses the already configured collector: append `--collect:"XPlat Code Coverage"`; reports go into ignored `TestResults` directories. No coverage threshold is imposed by this baseline.
 
 ## 7. Development scenarios
 | Scenario | Active workload |
