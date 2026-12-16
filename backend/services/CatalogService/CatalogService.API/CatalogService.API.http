@@ -1,0 +1,15 @@
+@CatalogService.API_HostAddress = http://localhost:5021
+
+GET {{CatalogService.API_HostAddress}}/api/v1/status
+Accept: application/json
+
+###
+
+GET {{CatalogService.API_HostAddress}}/health/live
+
+###
+
+GET {{CatalogService.API_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###

@@ -400,13 +400,9 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-# VS Code files for those working on multiple tools
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-!.vscode/*.code-snippets
+# Local editor configuration (review shared editor settings explicitly if needed)
+.vscode/
+.idea/
 
 # Local History for Visual Studio Code
 .history/
@@ -424,3 +420,38 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Local environment files; commit only templates containing safe placeholders
+.env
+.env.*
+!.env.example
+!.env.*.example
+appsettings.Local.json
+appsettings.*.Local.json
+*.p12
+*.key
+
+# Frontend outputs and tooling caches (keep package-manager lock files tracked)
+dist/
+coverage/
+.vite/
+.pnpm-store/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Python virtual environments, packaging outputs and tool caches
+.venv/
+venv/
+env/
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
