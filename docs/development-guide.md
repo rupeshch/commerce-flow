@@ -194,7 +194,7 @@ From the repository root, with the pinned .NET SDK installed and Docker Desktop 
 dotnet test backend/services/CatalogService/CatalogService.slnx --configuration Release
 ```
 
-This restores and builds both test projects and runs all tests. The first database run needs network access to pull the pinned `postgres:18.7-alpine3.25` image and Testcontainers' resource-reaper image. No Compose startup, `.env`, User Secrets, test connection variables or manually provisioned database is needed. A missing Docker engine fails database tests rather than silently skipping them. CI can run the same command on a Docker-capable runner; CI workflow configuration belongs to CF-010.
+This restores and builds both test projects and runs all tests. The first database run needs network access to pull the pinned `postgres:18.7-alpine3.25` image and Testcontainers' resource-reaper image. No Compose startup, `.env`, User Secrets, test connection variables or manually provisioned database is needed. A missing Docker engine fails database tests rather than silently skipping them. [Backend CI](#catalog-backend-ci-cf-010) runs unit tests routinely and integration tests for sprint-release PRs into `main` or on manual request.
 
 `PostgresFixture` creates one disposable PostgreSQL container for `CatalogMigrationsTests`, with a unique `catalog_tests_*` database, random host port and generated passwords. It copies the existing `infrastructure/docker/postgres/init-catalog.sh` bootstrap script into the container to provision separate migration and runtime roles. The container has a 512 MB memory limit, one CPU and the same reduced PostgreSQL settings as local Compose. Startup is bounded to three minutes, while database tests use cancellation deadlines and connection/command timeouts. The fixture disposes the container and its temporary storage; resource reaping remains enabled for interrupted runs. It never mounts the local Compose data volume or reads `CATALOG_TEST_*` connection variables.
 
@@ -211,6 +211,53 @@ dotnet test backend/services/CatalogService/CatalogService.slnx --configuration 
 
 The filtered command deliberately excludes PostgreSQL validation. Use the unfiltered command before completing changes that affect persistence. Optional coverage collection uses the already configured collector: append `--collect:"XPlat Code Coverage"`; reports go into ignored `TestResults` directories. No coverage threshold is imposed by this baseline.
 
+### Catalog backend CI (CF-010)
+
+Two independent workflows implement the sprint-release policy. `main` is the default branch. Create each sprint's `release/<sprint-or-version>` branch from `develop`, then open its PR into `main`.
+
+| Event | Backend CI | Backend Integration Tests |
+|---|---|---|
+| Push to `feature/**`, `develop`, `release/**` or `main` | Build solution and run unit tests | No run |
+| PR targeting `develop` | Build solution and run unit tests | No run |
+| `release/**` → `main` PR | Build solution and run unit tests | Run integration tests |
+| Direct `develop` → `main` PR | Build solution and run unit tests | Run integration tests |
+| Other source branch → `main` PR | Build solution and run unit tests | Job skipped |
+| Manual workflow dispatch | Run the selected workflow | Run the selected workflow |
+
+[`.github/workflows/backend-ci.yml`](../.github/workflows/backend-ci.yml) has the job `Catalog build and unit tests`. It restores and builds the entire solution in Release configuration, so compilation errors anywhere in Catalog are still detected. Its test step targets `CatalogService.UnitTests.csproj` explicitly, so no integration tests execute and no Docker engine is needed. Unit reports are uploaded as `catalog-unit-test-results`. Push filters include `release/**` to keep fast validation on release preparation commits too.
+
+[`.github/workflows/backend-integration.yml`](../.github/workflows/backend-integration.yml) has the job `Catalog integration tests`. It has no push trigger. Its PR filter selects `main` as the destination; the job condition then selects `release/` source branches or `develop`. An ordinary `feature/**` → `develop` PR does not start this workflow. It runs when an eligible PR is opened, updated with new commits, reopened or edited; editing covers retargeting a PR to `main`. Additional commits to an open release PR must be retested because an older passing result does not validate the new code. Merging the PR does not trigger another integration run.
+
+The integration workflow restores and builds `CatalogService.IntegrationTests.csproj` and its referenced projects, then executes all tests in that project, including API and PostgreSQL checks. CF-009's Testcontainers fixture provisions and cleans up an isolated real PostgreSQL database on the hosted runner. No Compose services, external database connection strings or production credentials are needed. Integration reports are uploaded as `catalog-integration-test-results`. `workflow_dispatch` allows an integration run on demand once the workflow is available on the default branch, without requiring a release PR. A manual run validates the selected ref; it is not a substitute for the release PR's check.
+
+Both workflows keep the following mechanics:
+
+1. **Check out repository:** downloads source, using the normal PR merge revision for PR events. This tests the proposed changes combined with their destination branch. `persist-credentials: false` prevents retaining checkout credentials.
+2. **Set up .NET SDK:** reads `global.json`, including its `10.0.100` minimum and `latestFeature` policy, instead of maintaining another SDK-version setting in YAML.
+3. **Restore, build, test:** separate steps distinguish dependency, compilation and test failures. Build uses `--no-restore`; tests use `--no-build --no-restore` with the same Release configuration to reuse preceding outputs.
+4. **Reports:** `--logger trx --results-directory TestResults` writes machine-readable reports into an ignored directory. Upload uses `always()` to preserve available reports even after failure and retains them for seven days. Missing reports produce a warning if an earlier failure prevented their creation; the original failure still fails the job.
+5. **Runner controls:** each job uses `ubuntu-24.04`, a 15-minute timeout and concurrency cancellation for superseded runs of the same workflow/ref. Permissions are limited to `contents: read`; official actions are pinned to full commit hashes with major-version comments. No secrets or environment dumps are added. NuGet caching is deferred until restore time justifies its maintenance.
+
+To reproduce routine CI locally, no Docker startup is required:
+
+```powershell
+dotnet restore backend/services/CatalogService/CatalogService.slnx
+dotnet build backend/services/CatalogService/CatalogService.slnx --configuration Release --no-restore
+dotnet test backend/services/CatalogService/CatalogService.UnitTests/CatalogService.UnitTests.csproj --configuration Release --no-build --no-restore --logger trx --results-directory TestResults/unit
+```
+
+For release integration validation, start Docker Desktop in Linux-container mode and run:
+
+```powershell
+dotnet restore backend/services/CatalogService/CatalogService.IntegrationTests/CatalogService.IntegrationTests.csproj
+dotnet build backend/services/CatalogService/CatalogService.IntegrationTests/CatalogService.IntegrationTests.csproj --configuration Release --no-restore
+dotnet test backend/services/CatalogService/CatalogService.IntegrationTests/CatalogService.IntegrationTests.csproj --configuration Release --no-build --no-restore --logger trx --results-directory TestResults/integration
+```
+
+**Merge enforcement:** YAML schedules and runs checks; required status checks in GitHub enforce passing them before merge. The active [develop ruleset](https://github.com/rupeshch/commerce-flow/rules/29275151) requires `Catalog build and unit tests`. The active [main ruleset](https://github.com/rupeshch/commerce-flow/rules/29128270) requires both `Catalog build and unit tests` and `Catalog integration tests`. All required checks are bound to GitHub Actions, and both rulesets require branches to be up to date before merging. Integration validation is not required on `develop`. Job names must remain stable once configured as required checks. The integration job is skipped for other source branches into `main`; skipped jobs satisfy GitHub's required-check rules, so this policy enforces integration validation for release/develop PRs and does not prohibit other PR sources. Source-branch restrictions are not implemented by these workflows, and the `release/` name alone does not prove that it was created from `develop`.
+
+Required checks were enabled on 2026-12-16 at the user's request. Existing review rules, restrictions and bypass actors were preserved. The `main` ruleset retains its existing administrator bypass; administrators can bypass these requirements. The `develop` ruleset has no bypass actors. While the workflows remain unpublished, required checks will be missing and ordinary merges will remain blocked until GitHub reports successful results. Local tests and linting do not prove a hosted run. After publishing, inspect **Actions → Backend CI** and **Actions → Backend Integration Tests**, confirm the commit/ref, check results and download the corresponding artifact. CF-010's hosted-run Definition of Done remains dependent on actual successful GitHub runs.
+
 ## 7. Development scenarios
 | Scenario | Active workload |
 |---|---|
@@ -226,7 +273,7 @@ Use typed interfaces and deterministic fakes for unavailable dependencies, with 
 Azure Service Bus is the target. Evaluate emulator resource consumption and feature support before choosing local implementation; its additional dependencies may exceed the laptop budget. RabbitMQ is a conditional local alternative, not a semantic substitute. Prefer a single real broker implementation for initial workflow development where feasible; use a controlled fake for isolated tests. Verify Service Bus-specific locks, settlement, redelivery, DLQ and duplicate handling before Azure deployment. Cloud resources require explicit budget approval.
 
 ## 9. Testing and debugging
-Use Visual Studio breakpoints, Swagger/OpenAPI and structured logs. Run targeted dotnet test commands. Testcontainers uses isolated real PostgreSQL instances; avoid running unnecessary Compose services concurrently and limit test parallelism if memory pressure occurs. CI must run full relevant integration tests with clean databases. Use health endpoints, correlation IDs and sanitized logs. Keep development auth representative of production; test-only authentication handlers must never ship enabled.
+Use Visual Studio breakpoints, Swagger/OpenAPI and structured logs. Run targeted dotnet test commands. Testcontainers uses isolated real PostgreSQL instances; avoid running unnecessary Compose services concurrently and limit test parallelism if memory pressure occurs. CI runs unit tests routinely and full integration tests with clean databases for sprint-release PRs into `main` or on manual request. Use health endpoints, correlation IDs and sanitized logs. Keep development auth representative of production; test-only authentication handlers must never ship enabled.
 
 ## 10. Daily workflow and troubleshooting
 Pull intended branch, start required dependencies, verify health, run selected API, optionally run one frontend, test and stop unused processes. Check port conflicts with `Get-NetTCPConnection`, Docker logs, database credentials, and health status. Use named volumes for persistence, not backup; export important local fixtures separately. Keep seed data deterministic and free of personal data. Never delete volumes to resolve a routine startup failure without confirming data loss is acceptable.
