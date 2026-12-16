@@ -1,16 +1,11 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 
 namespace CatalogService.IntegrationTests;
 
 public class ApiEndpointsTests
 {
-    private const string UnavailableDatabase =
-        "Host=127.0.0.1;Port=1;Database=cf008_database_marker;Username=cf008_user_marker;Password=cf008_password_marker";
-
     [Fact]
     public async Task DevelopmentOpenApiDescribesTheVersionedStatusRoute()
     {
@@ -99,21 +94,6 @@ public class ApiEndpointsTests
     private static WebApplicationFactory<Program> CreateFactory(string environment = "Development")
     {
         return new CatalogApiFactory(environment);
-    }
-
-    private sealed class CatalogApiFactory(string environment) : WebApplicationFactory<Program>
-    {
-        protected override IHost CreateHost(IHostBuilder builder)
-        {
-            // Supply settings before the minimal-host entry point validates database configuration.
-            builder.ConfigureHostConfiguration(configuration =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    [HostDefaults.EnvironmentKey] = environment,
-                    ["ConnectionStrings:CatalogDb"] = UnavailableDatabase
-                }));
-            return base.CreateHost(builder);
-        }
     }
 
     private static HttpClient CreateClient(WebApplicationFactory<Program> factory)
