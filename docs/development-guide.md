@@ -8,6 +8,58 @@ Windows 11, 8 GB RAM, Intel i7-8650U and Visual Studio 2026 constrain concurrent
 ## 2. Execution model
 Run .NET 10 APIs natively using Visual Studio or dotnet CLI. Run React/Vite apps natively, one at a time: Admin uses MUI; Customer uses CSS Modules and CSS variables. Run Python in a virtual environment when needed. Use Docker Desktop with WSL 2 for dependencies. Containerize applications for deployment and targeted integration testing later. Open individual service solutions rather than all services.
 
+### Run the frontend on Windows
+
+1. Install Node.js **22.18.0** using the Windows installer for your machine from the [Node.js 22.18.0 release directory](https://nodejs.org/dist/v22.18.0/). Open a new PowerShell window in the CommerceFlow repository folder (the folder containing `frontend`). Docker can stay stopped while you run these two starter apps.
+
+2. Check Node, install the workspace's pinned pnpm version once, and check the result. The version commands should print `v22.18.0` and `12.28.0`, respectively.
+
+   ```powershell
+   node --version
+   npm.cmd install -g pnpm@12.28.0
+   pnpm.cmd --version
+   ```
+
+3. Install both apps' dependencies from the shared lockfile. Run the remaining commands from this same `frontend` folder.
+
+   ```powershell
+   cd frontend
+   pnpm.cmd install --frozen-lockfile
+   ```
+
+4. Start one app and open its address in your browser. Leave PowerShell open while using the app. Press **Ctrl+C** to stop it before starting the other.
+
+   | App | PowerShell command | Open in browser |
+   | --- | --- | --- |
+   | Customer storefront | `pnpm.cmd dev:customer` | <http://localhost:5173/> |
+   | Admin portal | `pnpm.cmd dev:admin` | <http://localhost:5174/> |
+
+5. To check both apps and create their production builds, run:
+
+   ```powershell
+   pnpm.cmd typecheck
+   pnpm.cmd lint
+   pnpm.cmd build
+   ```
+
+   Each app's build output appears in its own `dist` folder.
+
+### How the frontend projects were created
+
+The apps already exist in this checkout. The following steps record how the workspace was assembled for the first time.
+
+1. From the repository root, open the `frontend` folder and scaffold each app with Vite's React + TypeScript template. These were the original generator commands. They used the generator available at the time.
+
+   ```powershell
+   cd frontend
+   pnpm create vite apps/customer-storefront --template react-ts
+   pnpm create vite apps/admin-portal --template react-ts
+   ```
+
+2. Configure the workspace in [pnpm-workspace.yaml](../frontend/pnpm-workspace.yaml) with `apps/*` and `packages/*`. The private [workspace package.json](../frontend/package.json) pins pnpm, specifies the Node version also recorded in `.node-version`, and defines the commands for starting and checking the apps.
+3. Add a `typecheck` script (`tsc -b --pretty false`) to each app's `package.json`. Set `server.host` to `localhost` and `server.strictPort` to `true` in each app's `vite.config.ts`. Use port `5173` for the storefront and `5174` for admin.
+4. Run `pnpm.cmd install` from `frontend` to generate the shared `pnpm-lock.yaml`. Subsequent checkouts use the frozen install above to reproduce those dependency versions.
+
 ## 3. Resource management
 Proposed starting configuration in `%USERPROFILE%/.wslconfig`:
 ```ini
