@@ -455,3 +455,20 @@ env/
 .coverage
 .coverage.*
 htmlcov/
+
+# Frontend dependencies
+node_modules/
+.pnpm-store/
+
+# Frontend build output
+dist/
+*.tsbuildinfo
+coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
