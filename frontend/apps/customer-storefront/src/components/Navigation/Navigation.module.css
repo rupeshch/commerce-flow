@@ -28,7 +28,7 @@
   text-decoration: none;
 }
 
-.items a[aria-current="page"] {
+.items a[aria-current='page'] {
   text-decoration: underline;
   text-decoration-thickness: 3px;
 }

@@ -21,7 +21,9 @@ it('explains an empty collection without reporting an error', () => {
 it('announces a failure and explains the next step without offering a fake retry', () => {
   render(<ErrorState />)
   const alert = screen.getByRole('alert')
-  expect(within(alert).getByRole('heading', { name: /couldn’t load the collection/i })).toBeVisible()
+  expect(
+    within(alert).getByRole('heading', { name: /couldn’t load the collection/i }),
+  ).toBeVisible()
   expect(alert).toHaveTextContent(/try again later/i)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })

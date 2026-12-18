@@ -21,12 +21,15 @@ it('uses the shared client for cancellable admin queries and caches fresh result
   const fetch = vi.fn().mockResolvedValue(Response.json({ count: 2 }))
   vi.stubGlobal('fetch', fetch)
   const { result } = renderHook(() => useQueryClient(), { wrapper: AppProviders })
-  const read = () => result.current.fetchQuery({
-    queryKey: ['example'],
-    queryFn: ({ signal }) => getJson<{ count: number }>('admin', 'example', { signal }),
-  })
+  const read = () =>
+    result.current.fetchQuery({
+      queryKey: ['example'],
+      queryFn: ({ signal }) => getJson<{ count: number }>('admin', 'example', { signal }),
+    })
   await expect(read()).resolves.toEqual({ count: 2 })
   await expect(read()).resolves.toEqual({ count: 2 })
-  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/admin/example',
-    expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    '/api/v1/admin/example',
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  )
 })

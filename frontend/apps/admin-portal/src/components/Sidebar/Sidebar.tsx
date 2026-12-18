@@ -38,30 +38,66 @@ export function Sidebar({ onClose }: SidebarProps) {
         <img src={brand} width={38} height={38} alt="" />
         <Box sx={{ flexGrow: 1 }}>
           <Typography sx={{ fontWeight: 700, fontSize: 16 }}>CommerceFlow</Typography>
-          <Typography variant="caption" color="text.secondary">Operations</Typography>
+          <Typography variant="caption" color="text.secondary">
+            Operations
+          </Typography>
         </Box>
-        {onClose && <IconButton aria-label="Close navigation" onClick={onClose}><Close /></IconButton>}
+        {onClose && (
+          <IconButton aria-label="Close navigation" onClick={onClose}>
+            <Close />
+          </IconButton>
+        )}
       </Stack>
       <Box component="nav" aria-label="Admin navigation">
-        <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>Catalog</Typography>
+        <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>
+          Catalog
+        </Typography>
         <List component="div" disablePadding>
           {catalog.map(({ name, to, Icon }) => (
-            <ListItemButton key={to} component={NavLink} to={to} end onClick={onClose}
+            <ListItemButton
+              key={to}
+              component={NavLink}
+              to={to}
+              end
+              onClick={onClose}
               sx={{
-                gap: 1.5, minHeight: 48, borderRadius: 1,
-                '&[aria-current="page"]': { bgcolor: 'action.selected', color: 'primary.main', fontWeight: 600 },
-              }}>
-              <Icon fontSize="small" />{name}
+                gap: 1.5,
+                minHeight: 48,
+                borderRadius: 1,
+                '&[aria-current="page"]': {
+                  bgcolor: 'action.selected',
+                  color: 'primary.main',
+                  fontWeight: 600,
+                },
+              }}
+            >
+              <Icon fontSize="small" />
+              {name}
             </ListItemButton>
           ))}
         </List>
-        <Typography variant="overline" color="text.secondary" sx={{ display: 'block', mt: 2, px: 1 }}>
+        <Typography
+          variant="overline"
+          color="text.secondary"
+          sx={{ display: 'block', mt: 2, px: 1 }}
+        >
           Operations · Later
         </Typography>
         {Object.entries(future).map(([name, Icon]) => (
-          <ListItemButton key={name} component="button" disabled
-            sx={{ width: '100%', gap: 1.5, minHeight: 44, color: 'text.secondary', '&:disabled': { opacity: 1 } }}>
-            <Icon fontSize="small" />{name}
+          <ListItemButton
+            key={name}
+            component="button"
+            disabled
+            sx={{
+              width: '100%',
+              gap: 1.5,
+              minHeight: 44,
+              color: 'text.secondary',
+              '&:disabled': { opacity: 1 },
+            }}
+          >
+            <Icon fontSize="small" />
+            {name}
           </ListItemButton>
         ))}
       </Box>

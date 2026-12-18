@@ -20,7 +20,7 @@ Run .NET 10 APIs natively using Visual Studio or dotnet CLI. Run React/Vite apps
    pnpm.cmd --version
    ```
 
-3. Install both apps' dependencies from the shared lockfile. Run the remaining commands from this same `frontend` folder.
+3. Install the apps and private API client from the shared lockfile. Run the remaining commands from this same `frontend` folder.
 
    ```powershell
    cd frontend
@@ -34,16 +34,60 @@ Run .NET 10 APIs natively using Visual Studio or dotnet CLI. Run React/Vite apps
    | Customer storefront | `pnpm.cmd dev:customer` | <http://localhost:5173/> |
    | Admin portal | `pnpm.cmd dev:admin` | <http://localhost:5174/> |
 
-5. To check both apps and the private API client, then create the two production builds, run:
+5. Run the full frontend check before opening a PR.
 
    ```powershell
-   pnpm.cmd test
-   pnpm.cmd typecheck
-   pnpm.cmd lint
-   pnpm.cmd build
+   pnpm.cmd run check
    ```
 
-   Each app's build output appears in its own `dist` folder.
+### Frontend quality checks (CF-020)
+
+Run these commands from `frontend/`. The full check runs formatting verification, lint, type checking, tests with coverage and both production builds. It stops on the first failed step.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm.cmd run format` | Apply workspace Prettier formatting to source and configuration files. |
+| `pnpm.cmd run format:check` | Check formatting without writing files. |
+| `pnpm.cmd run lint` | Lint shared configuration and all three projects. React Hooks and Fast Refresh rules apply only to the apps. |
+| `pnpm.cmd run typecheck` | Check both React apps and the API client with the shared strict TypeScript settings. |
+| `pnpm.cmd run test` | Run the colocated Vitest suites without coverage. |
+| `pnpm.cmd run test:coverage` | Run the same suites once with V8 coverage. |
+| `pnpm.cmd run build` | Produce each app's `dist/` output. The API client exports TypeScript source consumed by Vite. |
+
+On an 8 GB machine, stop development servers before a full run. Workspace commands run projects sequentially with one Vitest worker. During development, target a single project or test file.
+
+```powershell
+pnpm.cmd --filter customer-storefront run test src/components/TextInput/TextInput.test.tsx
+pnpm.cmd --filter admin-portal run test src/app/App.test.tsx
+pnpm.cmd --filter @commerceflow/api-client run test:coverage
+```
+
+Each project prints a coverage table and writes `coverage/index.html`, `coverage/coverage-summary.json` and `coverage/lcov.info`. Coverage includes TypeScript source under `src/`, including files the tests never import. It excludes test files, test setup and declarations. Keep generated reports out of Git.
+
+The initial CF-020 baseline uses Vitest and V8 coverage 5.1.2 on Node.js 22.18.0. These measurements have no pass/fail thresholds.
+
+| Project | Tests | Statements | Branches | Functions | Lines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Customer storefront | 21 | 97.22% | 96.15% | 100% | 97.22% |
+| Admin portal | 12 | 97.18% | 94.44% | 100% | 98.50% |
+| API client | 25 | 100% | 93.33% | 100% | 100% |
+
+[Frontend CI](../.github/workflows/frontend-ci.yml) runs on pushes and pull requests targeting `develop` or `main`. For affected projects it reads the Node and pnpm pins from `.node-version` and `package.json`, caches the pnpm store using the lockfile and restores with `--frozen-lockfile`. Download the `frontend-coverage` artifact from the workflow run within seven days. It contains reports from the projects that ran, including available reports from failed tests.
+
+### How CI selects projects
+
+The existing branch and event rules determine which workflows start. [The change detector](../.github/scripts/affected.py) compares the PR head with its merge base or the previous and current tips of a push. A new feature or release branch uses the merge base with `origin/develop`. Renames count on both sides. Manual dispatch and unavailable history run the full eligible workflow. Required Catalog check names still report when the build and test steps are skipped.
+
+| Changed files | Work selected |
+| --- | --- |
+| One or both directories under `frontend/apps/` | Format-check, lint, typecheck, test with coverage and build only the affected apps. |
+| API client, workspace lockfile or shared frontend configuration | Check all three frontend projects and build both apps. Both apps consume the client. |
+| Catalog solution, shared backend build inputs, `global.json` or `init-catalog.sh` | Build and test Catalog under the existing backend event policy. |
+| Workflow definition | Validate the corresponding workflow's projects. |
+| Shared change detector, its tests, `.editorconfig` or `.gitattributes` | Run all eligible checks. |
+| Documentation outside the project trees | Skip application setup, builds and tests. |
+
+Mixed changes combine the applicable rows. Catalog is currently the only backend service with a solution. When adding another service, register its inputs and checks separately. Run `python -B -m unittest discover -s .github/scripts` from the repository root to verify the selection rules.
 
 ### Frontend routes, fixtures and gateway configuration (CF-019)
 
@@ -278,7 +322,7 @@ The filtered command deliberately excludes PostgreSQL validation. Use the unfilt
 
 ### Catalog backend CI (CF-010)
 
-Two independent workflows implement the sprint-release policy. `main` is the default branch. Create each sprint's `release/<sprint-or-version>` branch from `develop`, then open its PR into `main`.
+Two independent workflows implement the sprint-release policy. `main` is the default branch. Create each sprint's `release/<sprint-or-version>` branch from `develop`, then open its PR into `main`. The table describes eligible work for [changes affecting Catalog](#how-ci-selects-projects). Manual dispatch always runs the selected workflow in full.
 
 | Event | Backend CI | Backend Integration Tests |
 |---|---|---|
@@ -371,7 +415,7 @@ dotnet format backend/services/Catalog/CommerceFlow.Catalog.slnx --verify-no-cha
 dotnet test backend/services/Catalog/CommerceFlow.Catalog.slnx --no-build
 ```
 
-There is no application solution to build or test before CF-006. Naming suggestions are editor guidance; formatting checks, analyzer defaults and code review enforce different parts of the conventions. ESLint/Prettier and Python tooling belong to their workspace tickets.
+Naming suggestions are editor guidance. Formatting checks, analyzer defaults and code review enforce different parts of the conventions. See [frontend quality checks](#frontend-quality-checks-cf-020) for ESLint and Prettier.
 
 ### Coding conventions
 

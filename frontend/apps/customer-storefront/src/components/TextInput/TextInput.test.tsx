@@ -5,7 +5,12 @@ import { TextInput } from './TextInput'
 
 it('associates each label with its own editable field', async () => {
   const user = userEvent.setup()
-  render(<><TextInput label="First name" /><TextInput label="Last name" /></>)
+  render(
+    <>
+      <TextInput label="First name" />
+      <TextInput label="Last name" />
+    </>,
+  )
 
   await user.click(screen.getByText('Last name'))
   const last = screen.getByRole('textbox', { name: 'Last name' })

@@ -7,13 +7,21 @@ type TextInputProps = ComponentPropsWithoutRef<'input'> & {
   hideLabel?: boolean
 }
 
-export function TextInput({ label, hideLabel = false, id, className = '', ...props }: TextInputProps) {
+export function TextInput({
+  label,
+  hideLabel = false,
+  id,
+  className = '',
+  ...props
+}: TextInputProps) {
   const generatedId = useId()
   const inputId = id ?? generatedId
 
   return (
     <div className={styles.field}>
-      <label className={hideLabel ? 'visually-hidden' : styles.label} htmlFor={inputId}>{label}</label>
+      <label className={hideLabel ? 'visually-hidden' : styles.label} htmlFor={inputId}>
+        {label}
+      </label>
       <input {...props} id={inputId} className={`${styles.input} ${className}`} />
     </div>
   )

@@ -21,12 +21,15 @@ it('uses the shared client for cancellable customer queries and caches fresh res
   const fetch = vi.fn().mockResolvedValue(Response.json({ count: 2 }))
   vi.stubGlobal('fetch', fetch)
   const { result } = renderHook(() => useQueryClient(), { wrapper: AppProviders })
-  const read = () => result.current.fetchQuery({
-    queryKey: ['example'],
-    queryFn: ({ signal }) => getJson<{ count: number }>('customer', 'example', { signal }),
-  })
+  const read = () =>
+    result.current.fetchQuery({
+      queryKey: ['example'],
+      queryFn: ({ signal }) => getJson<{ count: number }>('customer', 'example', { signal }),
+    })
   await expect(read()).resolves.toEqual({ count: 2 })
   await expect(read()).resolves.toEqual({ count: 2 })
-  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/customer/example',
-    expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    '/api/v1/customer/example',
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  )
 })
