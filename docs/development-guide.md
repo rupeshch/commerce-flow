@@ -34,15 +34,28 @@ Run .NET 10 APIs natively using Visual Studio or dotnet CLI. Run React/Vite apps
    | Customer storefront | `pnpm.cmd dev:customer` | <http://localhost:5173/> |
    | Admin portal | `pnpm.cmd dev:admin` | <http://localhost:5174/> |
 
-5. To check both apps and create their production builds, run:
+5. To check both apps and the private API client, then create the two production builds, run:
 
    ```powershell
+   pnpm.cmd test
    pnpm.cmd typecheck
    pnpm.cmd lint
    pnpm.cmd build
    ```
 
    Each app's build output appears in its own `dist` folder.
+
+### Frontend routes, fixtures and gateway configuration (CF-019)
+
+The storefront serves Home at `/` and Products at `/products`. Admin replaces `/` with `/products` and also serves `/categories`. Each app uses its own BrowserRouter, nested layout and Not Found page. Configure the web host to serve that app's index for UI deep links. Keep API paths outside the SPA fallback. The admin layout is the future permission boundary for navigation. It grants no access and has no signed-in identity. Server policies must protect all admin data before integration.
+
+Both apps create one QueryClient per mount. Queries stay fresh for 30 seconds and do not refetch on window focus. Queries and mutations have retries disabled. Features can override defaults with their own query options. The workspace test script runs projects sequentially with one Vitest worker each.
+
+Development and tests enable labelled fixture previews. Set `$env:CF_FIXTURES = 'false'` before starting a development server to inspect the unavailable state. Clear it with `Remove-Item Env:CF_FIXTURES` and restart to restore samples. Tests use their own fixture mode. Builds and preview servers always disable fixtures. No page makes a live business request.
+
+The private `@commerceflow/api-client` exports `getJson<T>(group, path, { query, signal })` for future feature queries. Pass a group of `customer`, `admin` or `common` and an unencoded path such as `items/123` without a leading slash. Query values are encoded separately. The caller owns response contracts and domain validation. A 30-second timeout bounds each GET. User cancellation raises AbortError. Other failures expose only a typed kind and optional HTTP status. Do not put credentials or personal data into URLs.
+
+Browser URLs stay relative to `/api/v1/customer`, `/api/v1/admin` or `/api/v1/common`. Development proxying is off by default. Once an approved YARP origin exists, set `COMMERCEFLOW_YARP_ORIGIN` in the PowerShell process before running the dev command. Supply only the gateway origin with no trailing slash, credentials, path, query or fragment. Use HTTPS, or HTTP on loopback for local development. Vite reads this server-side setting and preserves the route prefix. Origin syntax cannot verify service identity. Never target the BFF or a business service. In deployment the same-origin host must send the three prefixes to YARP, which forwards to the single CommerceFlow.BFF.
 
 ### How the frontend projects were created
 

@@ -1,5 +1,5 @@
 import Menu from '@mui/icons-material/Menu'
-import { AppBar, Avatar, Box, Chip, IconButton, Toolbar, Typography } from '@mui/material'
+import { AppBar, Chip, IconButton, Toolbar, Typography } from '@mui/material'
 
 interface AppHeaderProps {
   onOpen?: () => void
@@ -17,12 +17,7 @@ export function AppHeader({ onOpen, expanded }: AppHeaderProps) {
           </IconButton>
         )}
         <Typography sx={{ flexGrow: 1 }}>Catalog workspace</Typography>
-        <Chip label="Sample data" size="small" />
-        <Avatar sx={{ width: 36, height: 36, bgcolor: '#E5ECFC', color: 'primary.main', fontSize: 16 }}>A</Avatar>
-        <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-          <Typography sx={{ fontWeight: 600 }}>Admin preview</Typography>
-          <Typography variant="caption" color="text.secondary">No authentication</Typography>
-        </Box>
+        {import.meta.env.DEV && import.meta.env.CF_FIXTURES && <Chip label="Sample data" size="small" />}
       </Toolbar>
     </AppBar>
   )

@@ -28,6 +28,11 @@
   text-decoration: none;
 }
 
+.items a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+}
+
 .items a:hover {
   text-decoration: underline;
 }

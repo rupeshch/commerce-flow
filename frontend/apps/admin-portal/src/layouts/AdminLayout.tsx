@@ -1,15 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { Outlet } from 'react-router'
 import { Box, Drawer, Link, useMediaQuery, useTheme } from '@mui/material'
 import { AppHeader } from '../components/AppHeader/AppHeader'
-import { Sidebar, type Section } from '../components/Sidebar/Sidebar'
+import { Sidebar } from '../components/Sidebar/Sidebar'
 
-interface AdminLayoutProps {
-  section: Section
-  onSelect: (section: Section) => void
-  children: ReactNode
-}
-
-export function AdminLayout({ section, onSelect, children }: AdminLayoutProps) {
+export function AdminLayout() {
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
   const [open, setOpen] = useState(false)
   if (desktop && open) setOpen(false)
@@ -27,14 +22,13 @@ export function AdminLayout({ section, onSelect, children }: AdminLayoutProps) {
       <Drawer variant={desktop ? 'permanent' : 'temporary'} open={open} onClose={close}
         sx={{ width: desktop ? 240 : 0, flexShrink: 0 }}
         slotProps={{ paper: { 'aria-label': 'Admin menu', sx: { width: desktop ? 240 : 280, maxWidth: '100%' } } }}>
-        <Sidebar section={section} onClose={desktop ? undefined : close}
-          onSelect={name => { onSelect(name); close() }} />
+        <Sidebar onClose={desktop ? undefined : close} />
       </Drawer>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <AppHeader expanded={open} onOpen={desktop ? undefined : () => setOpen(true)} />
         <Box component="main" id="main-content" tabIndex={-1}
           sx={{ maxWidth: 1440, mx: 'auto', p: { xs: 2, sm: 3, md: 4 } }}>
-          {children}
+          <Outlet />
         </Box>
       </Box>
     </Box>

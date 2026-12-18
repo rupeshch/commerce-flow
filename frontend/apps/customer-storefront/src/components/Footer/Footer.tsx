@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { Brand } from '../Brand/Brand'
 import styles from './Footer.module.css'
 
@@ -11,8 +12,8 @@ export function Footer() {
         </div>
         <div>
           <h2>Explore</h2>
-          <a href="#home">Home</a>
-          <a href="#catalog">Catalog preview</a>
+          <Link to="/">Home</Link>
+          <Link to="/products">Catalog preview</Link>
         </div>
         <div>
           <h2>More to come</h2>
