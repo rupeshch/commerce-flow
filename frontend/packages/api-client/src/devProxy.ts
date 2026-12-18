@@ -8,8 +8,10 @@ export function gatewayProxy(origin?: string) {
     throw new Error('Invalid YARP origin')
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)
-  if ((target.protocol !== 'https:' && !(local && target.protocol === 'http:')) ||
-      origin !== target.origin) {
+  if (
+    (target.protocol !== 'https:' && !(local && target.protocol === 'http:')) ||
+    origin !== target.origin
+  ) {
     throw new Error('Expected a bare YARP origin using HTTPS or local HTTP')
   }
   return {

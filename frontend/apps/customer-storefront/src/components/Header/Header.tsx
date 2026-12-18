@@ -10,11 +10,18 @@ export function Header() {
       <div className={styles.inner}>
         <Brand />
         <div className={styles.search} role="search" aria-label="Product search — coming soon">
-          <TextInput type="search" label="Search products and categories — coming soon" hideLabel
-            placeholder="Product search coming soon" disabled />
+          <TextInput
+            type="search"
+            label="Search products and categories — coming soon"
+            hideLabel
+            placeholder="Product search coming soon"
+            disabled
+          />
           <Button disabled>Search</Button>
         </div>
-        <Link className={styles.explore} to="/products">Explore products <span aria-hidden="true">↗</span></Link>
+        <Link className={styles.explore} to="/products">
+          Explore products <span aria-hidden="true">↗</span>
+        </Link>
       </div>
     </header>
   )

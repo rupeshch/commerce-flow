@@ -20,8 +20,10 @@ interface GetOptions {
 
 export function gatewayUrl(group: GatewayGroup, path: string, query?: GetOptions['query']) {
   // Accept raw, unreserved segments only. Never let a URL parser normalize a caller's path.
-  if (!['customer', 'admin', 'common'].includes(group) ||
-      !path.split('/').every(part => /^[\w~-][\w.~-]*$/.test(part))) {
+  if (
+    !['customer', 'admin', 'common'].includes(group) ||
+    !path.split('/').every((part) => /^[\w~-][\w.~-]*$/.test(part))
+  ) {
     throw new ApiError('invalid-path')
   }
 
@@ -32,14 +34,23 @@ export function gatewayUrl(group: GatewayGroup, path: string, query?: GetOptions
   return '/api/v1/' + group + '/' + path + (params.size ? '?' + params : '')
 }
 
-export async function getJson<T>(group: GatewayGroup, path: string, options: GetOptions = {}): Promise<T> {
+export async function getJson<T>(
+  group: GatewayGroup,
+  path: string,
+  options: GetOptions = {},
+): Promise<T> {
   const url = gatewayUrl(group, path, options.query)
   const timeout = AbortSignal.timeout(30_000)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   let response: Response
   try {
     signal.throwIfAborted()
-    response = await fetch(url, { signal, redirect: 'error', mode: 'same-origin', headers: { Accept: 'application/json' } })
+    response = await fetch(url, {
+      signal,
+      redirect: 'error',
+      mode: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
   } catch {
     if (options.signal?.aborted) throw new DOMException('Request cancelled', 'AbortError')
     throw new ApiError('network')

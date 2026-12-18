@@ -18,8 +18,8 @@
   --color-focus: #1266cc;
 
   /* Typography */
-  --font-family: "Segoe UI", Arial, sans-serif;
-  --font-family-editorial: Georgia, "Times New Roman", serif;
+  --font-family: 'Segoe UI', Arial, sans-serif;
+  --font-family-editorial: Georgia, 'Times New Roman', serif;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;

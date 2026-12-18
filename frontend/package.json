@@ -2,16 +2,31 @@
   "name": "commerceflow-frontend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev:customer": "pnpm --filter customer-storefront dev",
     "dev:admin": "pnpm --filter admin-portal dev",
     "test": "pnpm -r --workspace-concurrency=1 run test",
     "build": "pnpm -r --workspace-concurrency=1 run build",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
-    "lint": "pnpm -r --workspace-concurrency=1 run lint"
+    "lint": "eslint vitest.shared.ts && pnpm -r --workspace-concurrency=1 run lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:coverage": "pnpm -r --workspace-concurrency=1 run test:coverage",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run build"
   },
   "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": "22.18.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.75.0"
   }
 }

@@ -38,7 +38,12 @@ export const adminTheme = createTheme({
           padding: '12px 16px',
           [theme.breakpoints.down('lg')]: { paddingInline: 10 },
         }),
-        head: { backgroundColor: '#F7F9FC', fontWeight: 600, fontSize: '0.8125rem', whiteSpace: 'nowrap' },
+        head: {
+          backgroundColor: '#F7F9FC',
+          fontWeight: 600,
+          fontSize: '0.8125rem',
+          whiteSpace: 'nowrap',
+        },
       },
     },
     MuiPaginationItem: { styleOverrides: { root: { minWidth: 44, height: 44 } } },

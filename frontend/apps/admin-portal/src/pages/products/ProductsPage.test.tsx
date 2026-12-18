@@ -3,14 +3,19 @@ import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { ProductsPage } from './ProductsPage'
 
-it('shows prices, variants and readable statuses across pages', async () => {
-  const user = userEvent.setup()
+it('shows the base price, variant count and readable active status', () => {
   render(<ProductsPage />)
   const table = within(screen.getByRole('table', { name: 'Products' }))
   const row = within(table.getByRole('row', { name: /Studio wireless headphones/ }))
   expect(row.getByText('₹3,999')).toBeVisible()
   expect(row.getByText('Active')).toBeVisible()
   expect(row.getByText('2 variants')).toBeVisible()
+})
+
+it('shows inactive products on page two and returns to page one for a variant SKU search', async () => {
+  const user = userEvent.setup()
+  render(<ProductsPage />)
+  const table = within(screen.getByRole('table', { name: 'Products' }))
   await user.click(screen.getByRole('button', { name: /go to page 2/i }))
   expect(table.getByRole('row', { name: /City laptop backpack/ })).toHaveTextContent('Inactive')
   expect(screen.getByRole('status')).toHaveTextContent('Showing 7–9 of 9')

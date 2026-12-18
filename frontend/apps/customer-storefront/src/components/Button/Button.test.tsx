@@ -27,7 +27,14 @@ it('supports keyboard activation without accidentally submitting a form', async 
 it('ignores clicks and skips disabled buttons when tabbing', async () => {
   const user = userEvent.setup()
   const activate = vi.fn()
-  render(<><Button disabled onClick={activate}>Buy</Button><Button>Back</Button></>)
+  render(
+    <>
+      <Button disabled onClick={activate}>
+        Buy
+      </Button>
+      <Button>Back</Button>
+    </>,
+  )
 
   const buy = screen.getByRole('button', { name: 'Buy' })
   expect(buy).toBeDisabled()

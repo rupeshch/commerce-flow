@@ -6,9 +6,15 @@ import { Header } from './Header'
 
 it('labels search as unavailable and lets keyboard users bypass both disabled controls', async () => {
   const user = userEvent.setup()
-  render(<MemoryRouter><Header /></MemoryRouter>)
+  render(
+    <MemoryRouter>
+      <Header />
+    </MemoryRouter>,
+  )
   const search = within(screen.getByRole('search', { name: /product search.*coming soon/i }))
-  expect(search.getByRole('searchbox', { name: /search products and categories.*coming soon/i })).toBeDisabled()
+  expect(
+    search.getByRole('searchbox', { name: /search products and categories.*coming soon/i }),
+  ).toBeDisabled()
   expect(search.getByRole('button', { name: 'Search' })).toBeDisabled()
 
   await user.tab()

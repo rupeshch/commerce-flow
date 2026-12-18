@@ -7,10 +7,17 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { AppProviders } from './AppProviders'
 
 // Keep the sample tables and their assets out of every production build.
-const previews = import.meta.env.DEV && import.meta.env.CF_FIXTURES ? {
-  Products: lazy(async () => ({ default: (await import('../pages/products/ProductsPage')).ProductsPage })),
-  Categories: lazy(async () => ({ default: (await import('../pages/categories/CategoriesPage')).CategoriesPage })),
-} : null
+const previews =
+  import.meta.env.DEV && import.meta.env.CF_FIXTURES
+    ? {
+        Products: lazy(async () => ({
+          default: (await import('../pages/products/ProductsPage')).ProductsPage,
+        })),
+        Categories: lazy(async () => ({
+          default: (await import('../pages/categories/CategoriesPage')).CategoriesPage,
+        })),
+      }
+    : null
 
 function CatalogPage({ title }: { title: 'Products' | 'Categories' }) {
   const Preview = previews?.[title]
