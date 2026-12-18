@@ -5,6 +5,7 @@
   "scripts": {
     "dev:customer": "pnpm --filter customer-storefront dev",
     "dev:admin": "pnpm --filter admin-portal dev",
+    "test": "pnpm -r --workspace-concurrency=1 run test",
     "build": "pnpm -r --workspace-concurrency=1 run build",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "lint": "pnpm -r --workspace-concurrency=1 run lint"

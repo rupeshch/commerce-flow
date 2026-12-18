@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import backpack from '../../assets/backpack.jpg'
 import styles from './Hero.module.css'
 
@@ -10,7 +11,7 @@ export function Hero() {
         <p className={styles.description}>
           Explore thoughtfully selected essentials, from the things you carry to the things you listen to.
         </p>
-        <a className={styles.action} href="#catalog">View collection preview <span aria-hidden="true">→</span></a>
+        <Link className={styles.action} to="/products">View collection preview <span aria-hidden="true">→</span></Link>
       </div>
       <div className={styles.art}>
         <img src={backpack} width="512" height="512" alt="Sand-coloured commuter backpack, an illustrative design sample" fetchPriority="high" />

@@ -1,20 +1,46 @@
-import { useState } from 'react'
-import { CssBaseline, ThemeProvider } from '@mui/material'
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes } from 'react-router'
 import { AdminLayout } from '../layouts/AdminLayout'
-import { CategoriesPage } from '../pages/categories/CategoriesPage'
-import { ProductsPage } from '../pages/products/ProductsPage'
-import { adminTheme } from '../theme/adminTheme'
-import type { Section } from '../components/Sidebar/Sidebar'
+import { Feedback } from '../components/Feedback/Feedback'
+import { PageHeader } from '../components/PageHeader/PageHeader'
+import { NotFoundPage } from '../pages/NotFoundPage'
+import { AppProviders } from './AppProviders'
 
-export default function App() {
-  const [section, setSection] = useState<Section>('Products')
+// Keep the sample tables and their assets out of every production build.
+const previews = import.meta.env.DEV && import.meta.env.CF_FIXTURES ? {
+  Products: lazy(async () => ({ default: (await import('../pages/products/ProductsPage')).ProductsPage })),
+  Categories: lazy(async () => ({ default: (await import('../pages/categories/CategoriesPage')).CategoriesPage })),
+} : null
+
+function CatalogPage({ title }: { title: 'Products' | 'Categories' }) {
+  const Preview = previews?.[title]
+  if (!import.meta.env.DEV || !Preview) {
+    return (
+      <>
+        <PageHeader title={title} description="Catalog access is unavailable." />
+        <Feedback state="empty" message="The admin portal is not connected to a live catalog." />
+      </>
+    )
+  }
 
   return (
-    <ThemeProvider theme={adminTheme}>
-      <CssBaseline />
-      <AdminLayout section={section} onSelect={setSection}>
-        {section === 'Products' ? <ProductsPage /> : <CategoriesPage />}
-      </AdminLayout>
-    </ThemeProvider>
+    <Suspense fallback={<Feedback state="loading" message="Loading catalog preview…" />}>
+      <Preview />
+    </Suspense>
+  )
+}
+
+export default function App() {
+  return (
+    <AppProviders>
+      <Routes>
+        <Route element={<AdminLayout />}>
+          <Route index element={<Navigate to="/products" replace />} />
+          <Route path="products" element={<CatalogPage title="Products" />} />
+          <Route path="categories" element={<CatalogPage title="Categories" />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </AppProviders>
   )
 }

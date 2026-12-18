@@ -1,7 +1,18 @@
 import { Button } from '../../components/Button/Button'
 import { EmptyState, ErrorState, LoadingState } from '../../components/Feedback/Feedback'
+import headphones from '../../assets/headphones.jpg'
+import backpack from '../../assets/backpack.jpg'
+import bottle from '../../assets/bottle.jpg'
+import sneakers from '../../assets/sneakers.jpg'
 import { catalogPreview } from './fixtures/catalogPreview'
 import styles from './CatalogPreview.module.css'
+
+const categories = [
+  { category: 'Electronics', image: headphones },
+  { category: 'Bags & travel', image: backpack },
+  { category: 'Home & living', image: bottle },
+  { category: 'Footwear', image: sneakers },
+]
 
 const sampleMoney = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
@@ -16,7 +27,7 @@ export function CatalogPreview() {
           <p>Find what fits your day. Category browsing is coming soon.</p>
         </div>
         <ul className={styles.categories}>
-          {catalogPreview.map((sample) => (
+          {categories.map((sample) => (
             <li className={styles.category} key={sample.category}>
               <img src={sample.image} alt="" width="60" height="60" loading="lazy" />
               <div><h3>{sample.category}</h3><p>Coming soon</p></div>
@@ -30,7 +41,7 @@ export function CatalogPreview() {
           <h2 id="catalog-title">Explore our selection</h2>
           <p>Live catalog, product details and purchasing are not available yet.</p>
         </div>
-        {import.meta.env.DEV ? (
+        {import.meta.env.DEV && import.meta.env.CF_FIXTURES ? (
           <>
             <p className={styles.previewNotice}>Design samples only · Illustrative base prices in INR, not live offers.</p>
             <div className={styles.products}>

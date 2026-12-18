@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { Brand } from '../Brand/Brand'
 import { Button } from '../Button/Button'
 import { TextInput } from '../TextInput/TextInput'
@@ -13,7 +14,7 @@ export function Header() {
             placeholder="Product search coming soon" disabled />
           <Button disabled>Search</Button>
         </div>
-        <a className={styles.explore} href="#catalog">Explore products <span aria-hidden="true">↗</span></a>
+        <Link className={styles.explore} to="/products">Explore products <span aria-hidden="true">↗</span></Link>
       </div>
     </header>
   )

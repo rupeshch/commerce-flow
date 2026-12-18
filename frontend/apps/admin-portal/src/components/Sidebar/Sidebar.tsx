@@ -1,3 +1,4 @@
+import { NavLink } from 'react-router'
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined'
 import Close from '@mui/icons-material/Close'
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined'
@@ -11,8 +12,10 @@ import ViewListOutlined from '@mui/icons-material/ViewListOutlined'
 import { Box, IconButton, List, ListItemButton, Stack, Typography } from '@mui/material'
 import brand from '../../assets/brand.svg'
 
-const catalog = { Products: ViewListOutlined, Categories: CategoryOutlined }
-export type Section = keyof typeof catalog
+const catalog = [
+  { name: 'Products', to: '/products', Icon: ViewListOutlined },
+  { name: 'Categories', to: '/categories', Icon: CategoryOutlined },
+]
 
 const future = {
   Inventory: Inventory2Outlined,
@@ -25,12 +28,10 @@ const future = {
 }
 
 interface SidebarProps {
-  section: Section
-  onSelect: (section: Section) => void
   onClose?: () => void
 }
 
-export function Sidebar({ section, onSelect, onClose }: SidebarProps) {
+export function Sidebar({ onClose }: SidebarProps) {
   return (
     <Box sx={{ px: 1.5, py: 2 }}>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, px: 0.5, mb: 3 }}>
@@ -44,18 +45,15 @@ export function Sidebar({ section, onSelect, onClose }: SidebarProps) {
       <Box component="nav" aria-label="Admin navigation">
         <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>Catalog</Typography>
         <List component="div" disablePadding>
-          {(Object.keys(catalog) as Section[]).map(name => {
-            const Icon = catalog[name]
-            const selected = section === name
-            return (
-              <ListItemButton key={name} component="button" selected={selected}
-                aria-current={selected ? 'page' : undefined} onClick={() => onSelect(name)}
-                sx={{ width: '100%', gap: 1.5, minHeight: 48, borderRadius: 1,
-                  color: selected ? 'primary.main' : 'text.primary', fontWeight: selected ? 600 : 400 }}>
-                <Icon fontSize="small" />{name}
-              </ListItemButton>
-            )
-          })}
+          {catalog.map(({ name, to, Icon }) => (
+            <ListItemButton key={to} component={NavLink} to={to} end onClick={onClose}
+              sx={{
+                gap: 1.5, minHeight: 48, borderRadius: 1,
+                '&[aria-current="page"]': { bgcolor: 'action.selected', color: 'primary.main', fontWeight: 600 },
+              }}>
+              <Icon fontSize="small" />{name}
+            </ListItemButton>
+          ))}
         </List>
         <Typography variant="overline" color="text.secondary" sx={{ display: 'block', mt: 2, px: 1 }}>
           Operations · Later
