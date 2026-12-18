@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.vitest/
+.vite/
+.pnpm-store/
+pnpm-lock.yaml
+*.tsbuildinfo
+.env*

@@ -229,6 +229,8 @@ PublishScripts/
 *.snupkg
 # The packages folder can be ignored because of Package Restore
 **/[Pp]ackages/*
+# pnpm workspace source lives alongside the frontend applications.
+!/frontend/packages/api-client/
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
 # Uncomment if necessary however generally it will be regenerated when needed
@@ -455,3 +457,20 @@ env/
 .coverage
 .coverage.*
 htmlcov/
+
+# Frontend dependencies
+node_modules/
+.pnpm-store/
+
+# Frontend build output
+dist/
+*.tsbuildinfo
+coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log

@@ -1,0 +1,63 @@
+.state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--spacing-3);
+  min-height: 220px;
+  padding: var(--spacing-xl);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.state h3 {
+  font-size: var(--font-size-lg);
+}
+
+.state p {
+  max-width: 56ch;
+  color: var(--color-text-secondary);
+}
+
+.symbol {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: var(--color-subtle);
+  font-size: var(--font-size-xl);
+}
+
+.error .symbol {
+  color: var(--color-error);
+  font-weight: 700;
+}
+
+.loadingBar {
+  width: 120px;
+  height: 6px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--color-subtle),
+    var(--color-primary),
+    var(--color-subtle)
+  );
+  background-size: 200% 100%;
+  animation: loading 1.6s linear infinite;
+}
+
+@keyframes loading {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingBar {
+    animation: none;
+  }
+}

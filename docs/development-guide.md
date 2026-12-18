@@ -8,6 +8,115 @@ Windows 11, 8 GB RAM, Intel i7-8650U and Visual Studio 2026 constrain concurrent
 ## 2. Execution model
 Run .NET 10 APIs natively using Visual Studio or dotnet CLI. Run React/Vite apps natively, one at a time: Admin uses MUI; Customer uses CSS Modules and CSS variables. Run Python in a virtual environment when needed. Use Docker Desktop with WSL 2 for dependencies. Containerize applications for deployment and targeted integration testing later. Open individual service solutions rather than all services.
 
+### Run the frontend on Windows
+
+1. Install Node.js **22.18.0** using the Windows installer for your machine from the [Node.js 22.18.0 release directory](https://nodejs.org/dist/v22.18.0/). Open a new PowerShell window in the CommerceFlow repository folder (the folder containing `frontend`). Docker can stay stopped while you run these two starter apps.
+
+2. Check Node, install the workspace's pinned pnpm version once, and check the result. The version commands should print `v22.18.0` and `12.28.0`, respectively.
+
+   ```powershell
+   node --version
+   npm.cmd install -g pnpm@12.28.0
+   pnpm.cmd --version
+   ```
+
+3. Install the apps and private API client from the shared lockfile. Run the remaining commands from this same `frontend` folder.
+
+   ```powershell
+   cd frontend
+   pnpm.cmd install --frozen-lockfile
+   ```
+
+4. Start one app and open its address in your browser. Leave PowerShell open while using the app. Press **Ctrl+C** to stop it before starting the other.
+
+   | App | PowerShell command | Open in browser |
+   | --- | --- | --- |
+   | Customer storefront | `pnpm.cmd dev:customer` | <http://localhost:5173/> |
+   | Admin portal | `pnpm.cmd dev:admin` | <http://localhost:5174/> |
+
+5. Run the full frontend check before opening a PR.
+
+   ```powershell
+   pnpm.cmd run check
+   ```
+
+### Frontend quality checks (CF-020)
+
+Run these commands from `frontend/`. The full check runs formatting verification, lint, type checking, tests with coverage and both production builds. It stops on the first failed step.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm.cmd run format` | Apply workspace Prettier formatting to source and configuration files. |
+| `pnpm.cmd run format:check` | Check formatting without writing files. |
+| `pnpm.cmd run lint` | Lint shared configuration and all three projects. React Hooks and Fast Refresh rules apply only to the apps. |
+| `pnpm.cmd run typecheck` | Check both React apps and the API client with the shared strict TypeScript settings. |
+| `pnpm.cmd run test` | Run the colocated Vitest suites without coverage. |
+| `pnpm.cmd run test:coverage` | Run the same suites once with V8 coverage. |
+| `pnpm.cmd run build` | Produce each app's `dist/` output. The API client exports TypeScript source consumed by Vite. |
+
+On an 8 GB machine, stop development servers before a full run. Workspace commands run projects sequentially with one Vitest worker. During development, target a single project or test file.
+
+```powershell
+pnpm.cmd --filter customer-storefront run test src/components/TextInput/TextInput.test.tsx
+pnpm.cmd --filter admin-portal run test src/app/App.test.tsx
+pnpm.cmd --filter @commerceflow/api-client run test:coverage
+```
+
+Each project prints a coverage table and writes `coverage/index.html`, `coverage/coverage-summary.json` and `coverage/lcov.info`. Coverage includes TypeScript source under `src/`, including files the tests never import. It excludes test files, test setup and declarations. Keep generated reports out of Git.
+
+The initial CF-020 baseline uses Vitest and V8 coverage 5.1.2 on Node.js 22.18.0. These measurements have no pass/fail thresholds.
+
+| Project | Tests | Statements | Branches | Functions | Lines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Customer storefront | 21 | 97.22% | 96.15% | 100% | 97.22% |
+| Admin portal | 12 | 97.18% | 94.44% | 100% | 98.50% |
+| API client | 25 | 100% | 93.33% | 100% | 100% |
+
+[Frontend CI](../.github/workflows/frontend-ci.yml) runs on pushes and pull requests targeting `develop` or `main`. For affected projects it reads the Node and pnpm pins from `.node-version` and `package.json`, caches the pnpm store using the lockfile and restores with `--frozen-lockfile`. Download the `frontend-coverage` artifact from the workflow run within seven days. It contains reports from the projects that ran, including available reports from failed tests.
+
+### How CI selects projects
+
+The existing branch and event rules determine which workflows start. [The change detector](../.github/scripts/affected.py) compares the PR head with its merge base or the previous and current tips of a push. A new feature or release branch uses the merge base with `origin/develop`. Renames count on both sides. Manual dispatch and unavailable history run the full eligible workflow. Required Catalog check names still report when the build and test steps are skipped.
+
+| Changed files | Work selected |
+| --- | --- |
+| One or both directories under `frontend/apps/` | Format-check, lint, typecheck, test with coverage and build only the affected apps. |
+| API client, workspace lockfile or shared frontend configuration | Check all three frontend projects and build both apps. Both apps consume the client. |
+| Catalog solution, shared backend build inputs, `global.json` or `init-catalog.sh` | Build and test Catalog under the existing backend event policy. |
+| Workflow definition | Validate the corresponding workflow's projects. |
+| Shared change detector, its tests, `.editorconfig` or `.gitattributes` | Run all eligible checks. |
+| Documentation outside the project trees | Skip application setup, builds and tests. |
+
+Mixed changes combine the applicable rows. Catalog is currently the only backend service with a solution. When adding another service, register its inputs and checks separately. Run `python -B -m unittest discover -s .github/scripts` from the repository root to verify the selection rules.
+
+### Frontend routes, fixtures and gateway configuration (CF-019)
+
+The storefront serves Home at `/` and Products at `/products`. Admin replaces `/` with `/products` and also serves `/categories`. Each app uses its own BrowserRouter, nested layout and Not Found page. Configure the web host to serve that app's index for UI deep links. Keep API paths outside the SPA fallback. The admin layout is the future permission boundary for navigation. It grants no access and has no signed-in identity. Server policies must protect all admin data before integration.
+
+Both apps create one QueryClient per mount. Queries stay fresh for 30 seconds and do not refetch on window focus. Queries and mutations have retries disabled. Features can override defaults with their own query options. The workspace test script runs projects sequentially with one Vitest worker each.
+
+Development and tests enable labelled fixture previews. Set `$env:CF_FIXTURES = 'false'` before starting a development server to inspect the unavailable state. Clear it with `Remove-Item Env:CF_FIXTURES` and restart to restore samples. Tests use their own fixture mode. Builds and preview servers always disable fixtures. No page makes a live business request.
+
+The private `@commerceflow/api-client` exports `getJson<T>(group, path, { query, signal })` for future feature queries. Pass a group of `customer`, `admin` or `common` and an unencoded path such as `items/123` without a leading slash. Query values are encoded separately. The caller owns response contracts and domain validation. A 30-second timeout bounds each GET. User cancellation raises AbortError. Other failures expose only a typed kind and optional HTTP status. Do not put credentials or personal data into URLs.
+
+Browser URLs stay relative to `/api/v1/customer`, `/api/v1/admin` or `/api/v1/common`. Development proxying is off by default. Once an approved YARP origin exists, set `COMMERCEFLOW_YARP_ORIGIN` in the PowerShell process before running the dev command. Supply only the gateway origin with no trailing slash, credentials, path, query or fragment. Use HTTPS, or HTTP on loopback for local development. Vite reads this server-side setting and preserves the route prefix. Origin syntax cannot verify service identity. Never target the BFF or a business service. In deployment the same-origin host must send the three prefixes to YARP, which forwards to the single CommerceFlow.BFF.
+
+### How the frontend projects were created
+
+The apps already exist in this checkout. The following steps record how the workspace was assembled for the first time.
+
+1. From the repository root, open the `frontend` folder and scaffold each app with Vite's React + TypeScript template. These were the original generator commands. They used the generator available at the time.
+
+   ```powershell
+   cd frontend
+   pnpm create vite apps/customer-storefront --template react-ts
+   pnpm create vite apps/admin-portal --template react-ts
+   ```
+
+2. Configure the workspace in [pnpm-workspace.yaml](../frontend/pnpm-workspace.yaml) with `apps/*` and `packages/*`. The private [workspace package.json](../frontend/package.json) pins pnpm, specifies the Node version also recorded in `.node-version`, and defines the commands for starting and checking the apps.
+3. Add a `typecheck` script (`tsc -b --pretty false`) to each app's `package.json`. Set `server.host` to `localhost` and `server.strictPort` to `true` in each app's `vite.config.ts`. Use port `5173` for the storefront and `5174` for admin.
+4. Run `pnpm.cmd install` from `frontend` to generate the shared `pnpm-lock.yaml`. Subsequent checkouts use the frozen install above to reproduce those dependency versions.
+
 ## 3. Resource management
 Proposed starting configuration in `%USERPROFILE%/.wslconfig`:
 ```ini
@@ -213,7 +322,7 @@ The filtered command deliberately excludes PostgreSQL validation. Use the unfilt
 
 ### Catalog backend CI (CF-010)
 
-Two independent workflows implement the sprint-release policy. `main` is the default branch. Create each sprint's `release/<sprint-or-version>` branch from `develop`, then open its PR into `main`.
+Two independent workflows implement the sprint-release policy. `main` is the default branch. Create each sprint's `release/<sprint-or-version>` branch from `develop`, then open its PR into `main`. The table describes eligible work for [changes affecting Catalog](#how-ci-selects-projects). Manual dispatch always runs the selected workflow in full.
 
 | Event | Backend CI | Backend Integration Tests |
 |---|---|---|
@@ -306,7 +415,7 @@ dotnet format backend/services/Catalog/CommerceFlow.Catalog.slnx --verify-no-cha
 dotnet test backend/services/Catalog/CommerceFlow.Catalog.slnx --no-build
 ```
 
-There is no application solution to build or test before CF-006. Naming suggestions are editor guidance; formatting checks, analyzer defaults and code review enforce different parts of the conventions. ESLint/Prettier and Python tooling belong to their workspace tickets.
+Naming suggestions are editor guidance. Formatting checks, analyzer defaults and code review enforce different parts of the conventions. See [frontend quality checks](#frontend-quality-checks-cf-020) for ESLint and Prettier.
 
 ### Coding conventions
 
